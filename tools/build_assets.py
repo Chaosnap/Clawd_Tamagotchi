@@ -53,26 +53,24 @@ def pack(sets, bins, what, private=(), start=(), full=None, tries=40):
     base += [0] * (bins - len(base))
     cache_file = os.path.join(ROOT, "build", f"pack_{what}.json")
     key = [top, room, base]
-    old = {}
     try:
         with open(cache_file) as f:
             cached = json.load(f)
         place = cached["place"] if cached["key"] == key else None
-        old = {m: b for m, b in zip(cached["key"][0], cached["place"]) if b < bins}
     except (OSError, ValueError, KeyError):
         place = None
     if place is None:                                         # simulated annealing: cost = colours that do not fit
         best = None
-        for seed in range(-2 if old else 0, tries):              # the last solution is a good start when only a few drawings have changed
+        for seed in range(tries):                             # always from the beginning, so that the same drawings give the same memory images everywhere
             rnd = random.Random(seed)
             members, where = [[] for _ in range(bins)], []
             for m in top:
-                b = old[m] if seed < 0 and m in old else min(range(bins), key=lambda b: (max(0, (union(members[b]) | base[b] | m).bit_count() - room[b]), (union(members[b]) | base[b] | m).bit_count() - (union(members[b]) | base[b]).bit_count(), rnd.random()))
+                b = min(range(bins), key=lambda b: (max(0, (union(members[b]) | base[b] | m).bit_count() - room[b]), (union(members[b]) | base[b] | m).bit_count() - (union(members[b]) | base[b]).bit_count(), rnd.random()))
                 members[b].append(m)
                 where.append(b)
             cost = lambda b, ms: max(0, (union(ms) | base[b]).bit_count() - room[b])
             now = [cost(b, members[b]) for b in range(bins)]
-            total, heat = sum(now), .4 if seed >= 0 else .15
+            total, heat = sum(now), .4
             for step in range(200000):
                 if not total:
                     break
