@@ -565,14 +565,17 @@ class Pilot:
         """stops the marker in the gold of a bar"""
         def marker():
             return next((c for c in range(44) if self.eyes.paper(11, 58 + c) == BUTTER), None)
+        self.until(lambda: self.panel() is None, 60)           # the list marks its entry in the same colour and in the same row
         if not self.until(lambda: marker() is not None, 200):
             return False
-        was, end = marker(), self.now() + 150
+        was, end = marker(), self.now() + 300
         while self.now() < end:
             self.tick()
             k = marker()
             if k is None:
                 return False
+            if k == was:                                       # no new picture yet
+                continue
             way = 2 if k > was else -2
             if abs(k + way * self.lag - 31) <= 1:
                 self.tap("space")
