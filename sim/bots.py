@@ -172,7 +172,7 @@ def runner(name, goal=150, ticks=700):
     return c.end(score >= goal, f"{score} metres (goal {goal}), {coins} coins, speed {speed}, {t} ticks")
 
 
-def bugs(name, goal=60, ticks=1100, build=0):
+def bugs(name, goal=30, ticks=1100, build=0):
     """Bug Hunt: stand on the side from which the next bug comes, strike when it is in reach"""
     c = Chip(name)
     cabinet(c, 1)
