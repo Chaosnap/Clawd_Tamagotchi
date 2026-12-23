@@ -10,6 +10,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import sys
 import unicodedata
 import zlib
@@ -1168,11 +1169,17 @@ class Compiler:
             put(f"code_b{b}.mem", code[b * 4096:b * 4096 + 4096], 5)
         put("data.mem", self.data, 4)
         # The picture memory has 36 bits per word and pictures use 32: the first digit of every line belongs to the compiler. Word a of the
-        # spare memory is spread over line a of the four banks.
+        # spare memory is spread over line a of the four banks. The pictures always come from mem/, where tools/build_assets.py puts them, and
+        # another folder gets the rest of them, too: whatever is in one folder belongs together.
+        art = os.path.join(ROOT, "mem")
+        if os.path.realpath(memdir) != os.path.realpath(art) and os.path.isdir(art):
+            for name in sorted(os.listdir(art)):
+                if name.endswith(".mem") and not name.startswith(("code_", "gfx_", "data.", "cptable.")):
+                    shutil.copyfile(os.path.join(art, name), os.path.join(memdir, name))
         for b in range(4):
             name = f"gfx_b{b}.mem"
-            src = next((p for p in (os.path.join(memdir, name), os.path.join(ROOT, "mem", name)) if os.path.exists(p)), None)
-            pics = [int(x[-8:], 16) for x in open(src).read().split()] if src else [0] * (4096 if b < 3 else 2048)
+            src = os.path.join(art, name)
+            pics = [int(x[-8:], 16) for x in open(src).read().split()] if os.path.exists(src) else [0] * (4096 if b < 3 else 2048)
             put(name, [(self.spare[i] >> 4 * b & 15 if i < isa.SPARE_WORDS else 0) << 32 | v for i, v in enumerate(pics)], 9)
         cp = [0x20] * CP_CODES
         for ch, c in self.glyphs.items():
