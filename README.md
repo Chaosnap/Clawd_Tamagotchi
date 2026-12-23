@@ -39,6 +39,8 @@ python3 tools/play.py --window                             # finds the port, ope
 Arrows walk, space does what the lower right corner says, Tab opens the menu, C casts spells, Ctrl-Q leaves. After 40 seconds without a key he lives on by himself.
 Starting without a computer, writing the flash, backups and trouble shooting: [guide](docs/GUIDE.zh.md) (Chinese).
 
+For a film of it, `python3 tools/present.py --window` walks him through the world and plays the mini games by itself while you record the screen. It only presses keys and writes the two lines below the picture, everything else comes from the board.
+
 ## What is in there
 
 * **Eleven neighbours**, each on a hardware thread of its own: a snail that needs half a day to cross the garden, a sparrow with the post, an owl with riddles, a cleaning robot that gets stuck, a cat that sleeps where it is warm.

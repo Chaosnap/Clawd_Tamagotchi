@@ -214,8 +214,8 @@ def bugs(name, goal=30, ticks=1100, build=0):
 
 def circuit(name, level=0, boards=1, ticks=3000):
     """Circuit Puzzle: solve the board, then turn the pieces with the cursor"""
-    sys.path[:0] = ["tb", "tools"]
-    from circuit_test import AND, LAMP, N, SWITCH, WIRE, solve, turn
+    sys.path.insert(0, "tools")
+    from wires import AND, LAMP, N, SWITCH, WIRE, solve, turn
     c = Chip(name)
     c.do(f"poke best[4] {level}")
     c.place(3, 122)

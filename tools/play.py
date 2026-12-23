@@ -77,23 +77,35 @@ def call(fd, rates):
     return None, b""
 
 
-def bridge(fd, first):
-    """copies both ways until Ctrl-Q; a slow terminal makes the board wait instead of losing bytes"""
-    out, got, shown, again = queue.SimpleQueue(), len(first), [0], 0.0       # each counter is written by one thread only
-    out.put(first)
+class Painter(threading.Thread):
+    """writes to the terminal, however slow that is; `shown` counts the bytes of the board"""
+    def __init__(self):
+        super().__init__(daemon=True)
+        self.queue, self.shown = queue.SimpleQueue(), 0
+        self.start()
 
-    def painter():
+    def put(self, data, own=False):                            # own: these bytes do not come from the board
+        self.queue.put((data, own))
+
+    def run(self):
         while True:
-            data = out.get()
+            data, own = self.queue.get()
             if data is None:
                 return
             while data:
                 n = os.write(1, data)
                 data = data[n:]
-                shown[0] += n
-    t = threading.Thread(target=painter, daemon=True)
-    t.start()
-    leaving = 0.0
+                self.shown += 0 if own else n
+
+    def close(self):
+        self.put(None)
+        self.join(2)
+
+
+def bridge(fd, first):
+    """copies both ways until Ctrl-Q; a slow terminal makes the board wait instead of losing bytes"""
+    out, got, again, leaving = Painter(), len(first), 0.0, 0.0
+    out.put(first)
     while not leaving or time.time() < leaving:
         for f in select.select([fd, 0], [], [], 0.03)[0]:
             data = os.read(f, 65536)
@@ -108,62 +120,86 @@ def bridge(fd, first):
                 leaving = time.time() + 0.4                    # the board says good-bye and puts the terminal in order
                 data = b"\x1b[113;5u"                          # not the plain code: a board that waits would take it for XON
             os.write(fd, data)
-        if got - shown[0] > HOLD and time.time() > again and not leaving:      # never an XON: it has the code of Ctrl-Q, and would be one if the board has gone on already
+        if got - out.shown > HOLD and time.time() > again and not leaving:      # never an XON: it has the code of Ctrl-Q, and would be one if the board has gone on already
             os.write(fd, XOFF)
             again = time.time() + PAUSE
-    out.put(None)
-    t.join(2)
+    out.close()
 
 
-def main():
-    p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("device", nargs="?", help="serial device, found by itself if left out")
+def options(doc):
+    p = argparse.ArgumentParser(description=doc.split("\n")[0])
     p.add_argument("--baud", type=int, default=0, help="only this rate (default: 2 000 000, then others)")
-    p.add_argument("--window", action="store_true", help="play in a new kitty window of 160 x 50 cells")
+    p.add_argument("--window", action="store_true", help="in a new kitty window of the right size")
     p.add_argument("--size", type=float, default=9, help="font size of that window")
     p.add_argument("--stay", action="store_true", help=argparse.SUPPRESS)
-    a = p.parse_args()
-    if a.window:
-        kitty = next((k for k in ("/Applications/kitty.app/Contents/MacOS/kitty", "/usr/bin/kitty", "/usr/local/bin/kitty", "/opt/homebrew/bin/kitty") if os.path.exists(k)), "kitty")
-        opts = [f"font_size={a.size}", "remember_window_size=no", f"initial_window_width={COLS}c", f"initial_window_height={ROWS}c", "window_padding_width=0", "window_margin_width=0", "placement_strategy=center",
-                "background_opacity=1"]                       # for this window only, kitty.conf stays as it is
-        args = [x for o in opts for x in ("-o", o)] + [sys.executable, os.path.abspath(__file__), "--stay"] + ([a.device] if a.device else []) + (["--baud", str(a.baud)] if a.baud else [])
-        os.execvp(kitty, [kitty, *args])
+    return p
+
+
+def window(script, rows, size, args):
+    """goes on in a kitty window of its own; kitty.conf stays as it is"""
+    kitty = next((k for k in ("/Applications/kitty.app/Contents/MacOS/kitty", "/usr/bin/kitty", "/usr/local/bin/kitty", "/opt/homebrew/bin/kitty") if os.path.exists(k)), "kitty")
+    opts = [f"font_size={size}", "remember_window_size=no", f"initial_window_width={COLS}c", f"initial_window_height={rows}c", "window_padding_width=0", "window_margin_width=0", "placement_strategy=center",
+            "background_opacity=1"]
+    os.execvp(kitty, [kitty, *(x for o in opts for x in ("-o", o)), sys.executable, os.path.abspath(script), "--stay", *args])
+
+
+def room(rows):
+    """waits until the picture fits into the window"""
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         sys.exit("This needs a terminal.")
-    cols, rows = os.get_terminal_size()
-    if cols < COLS or rows < ROWS:
-        print(f"This window has {cols} x {rows} cells, the world has {COLS} x {ROWS}: make the letters smaller or the window larger (kitty: Cmd and -).")
+    cols, have = os.get_terminal_size()
+    if cols < COLS or have < rows:
+        print(f"This window has {cols} x {have} cells, the world has {COLS} x {rows}: make the letters smaller or the window larger (kitty: Cmd and -).")
         print("Waiting ... (Return: go on anyway)")
-        while (cols < COLS or rows < ROWS) and not select.select([0], [], [], 0.2)[0]:
-            cols, rows = os.get_terminal_size()
-    device = a.device or find()
+        while (cols < COLS or have < rows) and not select.select([0], [], [], 0.2)[0]:
+            cols, have = os.get_terminal_size()
+
+
+def connect(device, baud):
+    """opens the line to the board; returns it, its rate and the first bytes"""
+    device = device or find()
     fd = os.open(device, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         sys.exit(f"{device} is in use by another program.")
     print(f"Calling {device} ...", flush=True)
-    rate, first = call(fd, [a.baud] if a.baud else RATES)
+    rate, first = call(fd, [baud] if baud else RATES)
     if not rate:
         sys.exit("The board does not answer. Is the bitstream loaded (the DONE lamp is on)? Is this the right device?")
+    return fd, rate, first
+
+
+def on_stage(work):
+    """runs work() while the terminal belongs to the board, then puts the terminal in order; returns 1 if the line has broken"""
     for s in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(s, lambda *_: sys.exit(1))
     old = termios.tcgetattr(0)
-    lost = False
     try:
         tty.setraw(0)
-        bridge(fd, first)
+        work()
     except (OSError, ConnectionError):
-        lost = True
+        return 1
     finally:
         os.write(1, RESTORE)
         termios.tcsetattr(0, termios.TCSAFLUSH, old)
+    return 0
+
+
+def main():
+    p = options(__doc__)
+    p.add_argument("device", nargs="?", help="serial device, found by itself if left out")
+    a = p.parse_args()
+    if a.window:
+        window(__file__, ROWS, a.size, ([a.device] if a.device else []) + (["--baud", str(a.baud)] if a.baud else []))
+    room(ROWS)
+    fd, rate, first = connect(a.device, a.baud)
+    lost = on_stage(lambda: bridge(fd, first))
     print("The line to the board is gone." if lost else f"Left the world at {rate} baud. It goes on without you.")
-    return int(lost)
+    return lost
 
 
-def run():
+def run(main=main):
     try:
         end = main()
     except KeyboardInterrupt:

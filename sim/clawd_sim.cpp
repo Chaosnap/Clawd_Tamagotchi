@@ -243,6 +243,8 @@ static std::deque<u8> fifo;                     // transmit FIFO when a baud rat
 static u64 rx_free = 0, tx_free = 0, byte_time = 0;
 static const u64 SLOT = 400000;                 // clocks per tick when a baud rate is set (the board has 2.7 million)
 static bool reading = false, dbg_on = false, held = false; static int every = 1;
+static bool tapped = false; static string tap;    // "line": somebody else is the terminal and gets the bytes as they are
+static void to_terminal(u8 b) { if (tapped) tap += (char)b; else if (reading) term.feed(b); }
 static int ms_left = 0, ms_acc = 0; static u64 ms_next = 0, ticks_done = 0;
 static vector<std::pair<string, int>> funcs;    // sorted by address
 static u64 instr[32], prof_on = 0; static std::map<int, u64> prof;
@@ -261,7 +263,7 @@ static void step() {
   if (tx_n < 0) { if (!top->txd) { tx_n = 0; tx_at = cycles; tx_sh = 0; } }
   else if (cycles - tx_at == (u64)(tx_n + 1) * BIT + BIT / 2) {                  // the middle of a bit
     if (tx_n < 8) tx_sh |= top->txd << tx_n++;
-    else { if (!top->txd) complain("serial line: no stop bit"); if (reading) term.feed(tx_sh); tx_n = -1; }
+    else { if (!top->txd) complain("serial line: no stop bit"); to_terminal(tx_sh); tx_n = -1; }
   }
   u32 v = top->txd | top->led << 1 | top->rgb << 5 | top->spi_cs_n << 17 | top->spi_sck << 18 | top->spi_mosi << 19;
   if (pinlog && v != pins_was) { u64 q = cycles << 20 | v; fwrite(&q, 8, 1, pinlog); }
@@ -280,10 +282,10 @@ static void step() {
   if (!rx.empty() && cycles >= rx_free) { top->rx_valid = 1; top->rx_data = rx.front(); rx.pop_front(); rx_free = cycles + 270; }
   if (byte_time) {
     top->tx_ready = fifo.size() < 2048; top->tx_low = fifo.size() < 512;
-    if (!fifo.empty() && cycles >= tx_free && !held) { if (reading) term.feed(fifo.front()); fifo.pop_front(); tx_free = cycles + byte_time; }
+    if (!fifo.empty() && cycles >= tx_free && !held) { to_terminal(fifo.front()); fifo.pop_front(); tx_free = cycles + byte_time; }
   } else { top->tx_ready = !held; top->tx_low = 1; }
   top->clk = 0; top->eval();
-  if (top->tx_valid && top->tx_ready) { if (byte_time) fifo.push_back(top->tx_data); else if (reading) term.feed(top->tx_data); }
+  if (top->tx_valid && top->tx_ready) { if (byte_time) fifo.push_back(top->tx_data); else to_terminal(top->tx_data); }
 #if VM_TRACE
   if (wave) wave->dump(cycles * 2);
 #endif
@@ -452,13 +454,17 @@ static bool command(const vector<string>& w) {
   } else if (c == "disconnect") term.there = reading = false;
   else if (c == "resize") { term.size(num(1, 160), num(2, 50)); term.g = &term.alt; if (term.kitty) term.say("\x1b[48;" + w[2] + ";" + w[1] + ";0;0t"); }
   else if (c == "ticks") run_ticks(num(1, 1));
+  else if (c == "line") {                                                                                        // bytes in, ticks, bytes out
+    if (w.size() > 2) for (size_t i = 0; i + 1 < w[2].size(); i += 2) term.reply->push_back((u8)std::stoi(w[2].substr(i, 2), nullptr, 16));
+    tapped = true; run_ticks(num(1, 1)); string o; for (u8 b : tap) { o += "0123456789abcdef"[b >> 4]; o += "0123456789abcdef"[b & 15]; } tap.clear(); printf("line %s\n", o.c_str());
+  }
   else if (c == "show") { int e = every; every = 1; run_ticks(num(1, 2)); every = e; }
   else if (c == "fast") { held = true; run_ticks(num(1, 1)); held = false; }
   else if (c == "every") every = std::max(1, num(1, 1));
 #ifndef BOARD
   else if (c == "minutes") for (u64 n = num(1, 1) * 60000ull; n; n--) { ms_left = 1; ms_next = cycles; for (int i = 0; i < 12; i++) step(); }
 #endif
-  else if (c == "baud") { int b = num(1, 0); byte_time = b ? SLOT * 300 / b : 0; if (!b) while (!fifo.empty()) { if (reading) term.feed(fifo.front()); fifo.pop_front(); } }
+  else if (c == "baud") { int b = num(1, 0); byte_time = b ? SLOT * 300 / b : 0; if (!b) while (!fifo.empty()) { to_terminal(fifo.front()); fifo.pop_front(); } }
   else if (c == "key") { key(w[1], 1); run_ticks(num(2, 2)); key(w[1], 3); run_ticks(1); }
   else if (c == "down") key(w[1], 1);
   else if (c == "up") key(w[1], 3);

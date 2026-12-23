@@ -11,6 +11,7 @@ It is the tool with which scripts, art and engines are tested together. Nothing 
 | `python3 sim/measure.py [--lang zh\|en]` | clocks per tick, bytes per picture and pictures per second of typical scenes, as a table |
 | `python3 sim/evolve.py [days] [seed]` | what evolution does to the big fish, butterflies and beetles, with and without somebody who takes the biggest fish (reference model, a few seconds a day) |
 | `python3 sim/gallery.py [--lang zh\|en] [NAME …]` | the pictures and the film of the README, in `build/img`; needs Pillow |
+| `python3 sim/show.py [--tag NAME] [SCENE …]` | `tools/present.py` on the simulated chip: the same script and the same bytes, keys arrive a tick late. A second, strict decoder looks at the window and leaves pictures `build/shots/show_NAME_*.png`. `--replay build/present.rec` walks through a record of the real board |
 | `sim/board.sh -c "…"` | plays on the whole board (`clawd_top`) through its pins: 2 Mbaud serial line, flash clock, all 2.7 million clocks of a tick |
 | `sim/board.sh --netlist vivado/out/TAG/netlist.v -c "…"` | the same on the circuit that Vivado made as well (`vivado/remote.sh tag=TAG netlist=1`); every pin of both has to agree at every clock |
 | `sim/remote.sh [-g FOLDER --] COMMAND` | copies the project to a simulation host, runs the command there, brings a result folder back. The host is set in `.remote.env`, see the header |
@@ -25,6 +26,7 @@ The exit code is 0 only if every command succeeded and the chip reported no erro
 | `disconnect` | the terminal stops answering and reading |
 | `resize COLS ROWS` | the terminal changes size |
 | `ticks N` | run N world ticks (30 per second of game time) |
+| `line N [HEX]` | somebody else is the terminal from now on: sends these bytes to the chip, runs N ticks and prints the bytes that the chip has sent (`sim/show.py` plays `tools/present.py` this way) |
 | `every N` | the terminal takes only every N-th frame: the world runs on, pictures cost no time. `shot`, `text`, `expect` and `check` bring the picture up to date first |
 | `minutes N` | N minutes pass on the millisecond clock (uptime, time-outs) without a tick of the world |
 | `fast N` | run N ticks while the terminal does not read; `show N` run N ticks with every frame |
