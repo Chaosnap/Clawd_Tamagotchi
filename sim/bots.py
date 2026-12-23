@@ -315,8 +315,8 @@ def tank(name, lab=0, ticks=1800):
     return c.end(ok, f"experiment {lab + 1} after {t} ticks, most cells {best}, {c.peek('coins')} coins")
 
 
-def fishing(name, ticks=2200):
-    """Fishing: stop the bar in the gold, answer the bite, keep the line from breaking"""
+def fishing(name, ticks=2200, slow=1):
+    """Fishing: stop the bar in the gold, answer the bite, keep the line from breaking. slow: looks at the bar only every so many ticks"""
     c = Chip(name)
     c.place(7, 158)
     use(c, "ACT_FISH", 2)
@@ -342,14 +342,14 @@ def fishing(name, ticks=2200):
         elif c.peek("WIN[5].ctl"):                            # reeling in
             row = c.dump("TEXT[1932]", 44)
             full = sum(v >> 12 & 15 in (2, 3) for v in row)
-            c.hold(*(["space"] if full < 26 else []))
-            c.tick()
+            c.hold(*(["space"] if full < 22 else []))
+            c.tick(slow)
             if full == 20:
                 c.shot(name + "_reel")
         elif c.peek("h_eyes") == 3:                           # wide eyes: a bite
-            c.tap("space", 1)
+            c.hold("space")                                   # and does not let go, as anybody would
             c.shot(name + "_bite")
-            c.hold("space")
+            c.tick(slow)
         else:
             c.hold()
             c.tick(2)
@@ -868,7 +868,7 @@ BOTS = {
     "runner": runner, "runner_fast": lambda n: runner(n, 0), "bugs": bugs, "bugs_late": lambda n: bugs(n, 0, build=4),
     "circuit": lambda n: circuit(n, 0, 2), "circuit_gate": lambda n: circuit(n, 4), "circuit_ring": lambda n: circuit(n, 8),
     "tank_moss": tank, "tank_steam": lambda n: tank(n, 1), "tank_fire": lambda n: tank(n, 2), "tank_smoke": lambda n: tank(n, 3),
-    "fishing": fishing, "mine": mine, "says": says, "thunder": thunder, "owl": owl, "door": door, "rain_caller": rain_caller, **{f"tour_{k}": (lambda n: tour(n, int(n[-1]))) for k in range(4)},
+    "fishing": fishing, "fishing_slow": lambda n: fishing(n, 2600, 8), "mine": mine, "says": says, "thunder": thunder, "owl": owl, "door": door, "rain_caller": rain_caller, **{f"tour_{k}": (lambda n: tour(n, int(n[-1]))) for k in range(4)},
     "first_day_0": lambda n: first_day(n, 0), "first_day_1": lambda n: first_day(n, 1),
     **{f"hand_{k}": (lambda n: hand(n, int(n[-1]))) for k in range(8)}, **{f"alone_{k:02}": (lambda n: alone(n, int(n[-2:]))) for k in range(12)}, **{k: (lambda n: event(n, *EVENTS[n])) for k in EVENTS},
     **{k: scene for k in SCENES}, "life_a": lambda n: life(n, 13, 0), "life_b": lambda n: life(n, 17, 1), "life_c": lambda n: life(n, 29, 1), "life_d": lambda n: life(n, 43, 1),

@@ -42,7 +42,7 @@ func act_fish() {
   if (kind >= 0) {
     size = kind == 2 ? 0 : kind ? 36 + (gene >> 10) * 14 + rndn(18) : 9 + (gene >> 10) * 4 + rndn(8);
     if (size) LKILL = pull;
-    ATTR[1].ctl = 0; k = 0; h_eyes = EYE_EFFORT;
+    ATTR[1].ctl = 0; k = 15; h_eyes = EYE_EFFORT;             // 15: how hard it pulls is drawn at once, until now this was its number
     sprite(F_FISH, A_FISHY, x, 0, LAYER_MAIN << 9 | M_RIVER); if (size > 60) ENT[F_FISH].flags |= EF_X2;
     while (x > 178 && x < 306 && tens < 256) {                // hold: reel in; let go: it swims away
       wait(1); k++;

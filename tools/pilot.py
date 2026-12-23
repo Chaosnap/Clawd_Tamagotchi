@@ -8,7 +8,7 @@ import wires
 
 COLS, ROWS, TICKS = 160, 50, 30                                # the picture, and how often in a second the world moves
 INK, UMBER, BARK, WOOD, OAK, PAPER, CRAB_M, CRAB, OCHRE, GOLD, LEMON, BUTTER, MOSS, SAGE, LEAF = 0, 3, 4, 5, 6, 10, 12, 13, 20, 21, 22, 23, 26, 27, 28
-PLUM, GRAPE, LILAC, SLATE, STEEL, SILVER, FOG, WHITE, GLOW_Y = 39, 40, 41, 43, 44, 45, 46, 47, 61
+AZURE, PLUM, GRAPE, LILAC, SLATE, STEEL, SILVER, FOG, WHITE, GLOW_R, GLOW_Y, GLOW_C = 37, 39, 40, 41, 43, 44, 45, 46, 47, 60, 61, 63
 BLANK = (" ", -1, -1)
 
 
@@ -223,7 +223,7 @@ class Pilot:
             if self.eyes.frames != frames or now >= begin + 1:
                 break
         way = "right" in self.held, "left" in self.held
-        if way[0] != way[1]:                                   # where he should be by now
+        if way[0] != way[1] and self.here() is not None:       # where he should be by now; what the arrows do in a game does not count
             self.run, self.left = self.run + now - self.last, way[1]
             self.x += (now - self.last) * (1.7 if self.run > 20 else 1.06) * (1 if way[0] else -1)
         else:
@@ -290,6 +290,9 @@ class Pilot:
     def busy(self):
         return self.eyes.text(49, 1, 2) in ("·", "✢", "✳", "✶", "✻", "✽")
 
+    def chatting(self):
+        return self.busy() and any(w in self.eyes.text(49, 2, 24) for w in ("聊天", "Chatting"))
+
     def number(self, row, a, b):
         m = re.search(r"\d+", self.eyes.text(row, a, b))
         return int(m[0]) if m else None
@@ -314,6 +317,11 @@ class Pilot:
 
     def entry(self, k):
         return self.eyes.text(9 + k * 4, self.px + 20, self.px + 86).strip()
+
+    def count(self, k):
+        """how many of it he has: the entry ends in x3"""
+        m = re.search(r"x(\d+)$", self.entry(k))
+        return int(m[1]) if m else 0
 
     def cursor(self):
         """number on the screen of the entry that is chosen"""
@@ -451,6 +459,9 @@ class Pilot:
             if not self.sure:                                  # first to the left, until it is there or the place ends
                 was = self.x
                 self.walk("left", lambda: self.hint() in names or self.here() != place or self.x < 10 or self.panel(), was + 60)
+                if self.panel():                               # somebody has something to say: listen, then go on looking
+                    self.calm()
+                    continue
                 self.sure = True
                 if self.hint() in names:
                     self.x = float(x)
@@ -460,7 +471,7 @@ class Pilot:
                     self.walk("right", lambda: self.x > 24, 40)
                 continue
             right = x > self.x
-            self.walk("right" if right else "left", lambda: self.hint() in names or self.here() != place or (self.x - x if right else x - self.x) > 18 or self.panel(), abs(x - self.x) + 60, n > 1)
+            self.walk("right" if right else "left", lambda: self.hint() in names or self.here() != place or (self.x - x if right else x - self.x) > 14 or self.panel(), abs(x - self.x) + 60, n > 0)
             if self.hint() in names:
                 return
             if self.panel():
@@ -481,9 +492,9 @@ class Pilot:
             self.wait(2)
             self.hold()
             self.x = float(x)
-            if self.until(begun, limit):
+            if self.until(lambda: self.chatting() or begun(), limit) and not self.chatting():
                 return
-            self.calm()
+            self.calm()                                        # a neighbour has come between, and he talks to them instead
         raise Lost(what)
 
     def through(self, limit):
@@ -492,6 +503,9 @@ class Pilot:
         while self.now() < end:
             if self.panel() == "talk":
                 self.listen()
+            elif self.panel() == "list" and self.chatting():
+                self.tap("x")
+                self.wait(8)
             elif self.free():
                 self.wait(6)
                 if self.free():
@@ -577,6 +591,35 @@ class Pilot:
                     out.append([x, x])
         return out
 
+    def him(self):
+        """where he stands in the picture: his middle, and the row of pixels below his feet"""
+        rows = [y for y in range(96) if sum(self.eyes.pix(x, y) == CRAB for x in range(0, COLS, 2)) > 3]
+        cols = [x for x in range(COLS) if sum(self.eyes.pix(x, y) == CRAB for y in rows[::2]) > 1]
+        return ((cols[0] + cols[-1]) // 2, rows[-1] + 1) if cols else None
+
+    def mine(self, ticks):
+        """Silicon Miner: digs towards what glitters beside him, else down, and along where the rock does not give way; stops when he sees lava"""
+        end, t, deep, along, since = self.now() + ticks, 0, 0, self.now() + 70, self.now()
+        way = "right"
+        while self.game() == MINE and self.now() < end and not self.panel():
+            now, m = self.now(), self.number(48, 50, 66)
+            if m != deep or way != "down":
+                deep, since = m, now
+            elif now - since > 26:                             # bedrock below him
+                along = now + 45
+            at = self.him() if t % 4 == 0 else None
+            if at:
+                x, y = at
+                if sum(self.eyes.pix(a, b) == GLOW_R for b in range(y, min(96, y + 40), 2) for a in range(2, 158, 2)) > 40:
+                    break
+                ores = [(a + b) / 2 - x for a, b in self.lumps((CRAB_M, AZURE, WHITE, LEMON, GOLD, GLOW_R, GLOW_C), range(max(0, y - 15), min(96, y)), max(1, x - 60), min(159, x + 60), 2, 2)]
+                ores = [d for d in ores if abs(d) > 15]        # nearer than that is his own shadow, or already under the pick
+                way = "right" if now < along else "down" if not ores else "right" if min(ores, key=abs) > 0 else "left"
+            self.hold("space", way)
+            self.tick()
+            t += 1
+        self.hold()
+
     def runner(self, ticks):
         """Crab Runner: over what stands, under what flies. He runs at x = 44, everything else comes to him"""
         start, ready, up, duck = self.now(), 0.0, 0.0, 0.0
@@ -618,8 +661,8 @@ class Pilot:
         while self.game() == BUGS and self.panel() != "over" and self.now() - start < ticks:
             now = self.now()
             x = self.me() or x
-            floor = [(a + b) / 2 for a, b in self.lumps((SAGE, LEAF), range(70, 80), 2, 158, 2, 4) if b - a > 5]
-            above = [(a + b) / 2 for y in (46, 22) for a, b in self.lumps((SAGE, LEAF), range(y, y + 10), 2, 158, 2, 4) if b - a > 5]
+            floor, middle, top = ([(a + b) / 2 for a, b in self.lumps((SAGE, LEAF), ys, 2, 158, 2, 4) if b - a > 5] for ys in (range(62, 80), range(46, 56), range(22, 32)))      # floor: also those that are falling
+            above = sorted(middle, key=lambda b: -abs(b - 80) if abs(b - 80) < 24 else abs(b - 80)) or top              # who comes down next?
             keys = []
             if floor:
                 d = min(floor, key=lambda b: abs(b - 80)) - x
@@ -726,14 +769,14 @@ class Pilot:
         if not self.until(self.bite, patience):
             self.tap("space")
             return False
-        self.hold("space")
-        self.wait(8)
+        self.tap("space", 0)                                   # no longer than that: with some fish the line snaps at once if the first pull is answered
+        self.wait(19)
         end = self.now() + 700
         while self.busy() and self.now() < end:
             meter = sum(self.eyes.text(11, 58 + c, 59 + c) == "█" for c in range(44))
             if meter > 24:
                 self.hold()
-            elif meter < 15:
+            elif meter < 15 and self.eyes.text(11, 58, 102).strip():
                 self.hold("space")
             self.tick()
             if not self.eyes.text(11, 58, 102).strip("█░"):

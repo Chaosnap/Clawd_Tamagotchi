@@ -16,7 +16,7 @@ import sys
 import time
 
 import play
-from pilot import BUGS, CIRCUITS, COLS, FOREST, GARDEN, KITCHEN, LAB, RIVER, ROOM, ROWS, RUNNER, SHOP, STUDIO, TANK, TICKS, Lost, Pilot
+from pilot import BUGS, CIRCUITS, COLS, FOREST, GARDEN, KITCHEN, LAB, MINE, RIVER, ROOM, ROWS, RUNNER, SHOP, STUDIO, TANK, TICKS, Lost, Pilot
 
 BELOW = 4                                                      # rows below the picture
 RECORD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build", "present.rec")
@@ -420,9 +420,10 @@ def sandbox(s):
     material(s, POWDER)
     lead(s, [(16, 24), (142, 24)], 3)
     material(s, FIRE)
-    lead(s, [(22, 28), (30, 40)], 1)
+    lead(s, [(14, 82), (146, 82)], 4)                          # the powder on the ground, then the letters
+    lead(s, [(144, 66), (20, 66)], 4)
     s.mouse(120, 16)
-    s.wait(110)
+    s.wait(130)
     material(s, WATER)
     lead(s, [(20, 20), (140, 20), (20, 20)], 4)
     material(s, LAVA)
@@ -452,7 +453,10 @@ def garden(s):
     s.wait(240)
     s.calm()
     for x in (152, 168, 184):                                  # three beds: whatever they need
-        for _ in range(2):
+        s.walk("right", lambda: s.x >= x - 2, 60)
+        s.hold()
+        s.wait(8)                                              # what the corner says is still about the last one
+        for _ in range(3):
             s.reach(x, ("播种", "收获", "浇水", "看看", "sow", "harvest", "water", "look"), GARDEN)
             if s.hint() in ("看看", "look"):
                 break
@@ -460,9 +464,16 @@ def garden(s):
             s.wait(2)
             s.hold()
             s.x = float(x)
-            if s.until(lambda: s.panel() == "list", 40):       # which seeds?
+            if s.until(lambda: s.panel() == "list" or s.chatting(), 40) and not s.chatting():      # which seeds? The first ones that he has
                 s.wait(20)
-                s.tap("space")
+                for _ in range(4):
+                    if s.count(s.cursor()):
+                        s.tap("space")
+                        break
+                    s.move("down", 8)
+                else:
+                    s.back()
+                    return
             s.through(260)
 
 
@@ -474,6 +485,14 @@ def shop(s):
     s.wait(20)
     s.back()
     s.wait(20)
+
+
+def mine(s):
+    s.do(FOREST, "go down", lambda: s.game() == MINE)
+    s.wait(25)
+    s.mine(600)
+    s.leave_game(0)
+    s.through(200)
 
 
 def river(s):
@@ -537,6 +556,8 @@ SCENES = {                                                     # what is done, w
                ("Garden", "music, seeds, and neighbours with lives of their own", "eleven neighbours, a hardware thread for each; butterflies, beetles and big fish carry genes and evolve")),
     "shop": (shop, ("帕古的店", "三十七套衣服，今天当谁呢？", "身体、眼睛、衣服、帽子是一层层精灵，由合成器当场叠起来"),
              ("Pagu's shop", "thirty-seven outfits: who shall he be today?", "body, eyes, clothes and hat are layers of sprites, put together on the fly by the compositor")),
+    "mine": (mine, ("硅矿工", "朝着发亮的矿石挖，当心蝙蝠", "矿洞每天都不一样：先撒噪声，再让每一格随大流；灯光由八个并行的光照单元逐格算出"),
+             ("Silicon Miner", "dig for what glitters, and mind the bats", "another cave every day, grown out of noise; eight light units in parallel work out how far the lamp reaches")),
     "river": (river, ("河边", "咬钩了就收线，别把线绷断", "河里的鱼是真的：总是钓走最大的，剩下的就越来越小"),
               ("River", "strike when it bites, and do not break the line", "the fish are real: always take the biggest, and only small ones are left")),
     "colours": (colours, ("换一套颜色", "全彩、掌机绿、琥珀、蓝晒", "只发变化：整屏 7.4 KB，小克走一步约 200 字节"),

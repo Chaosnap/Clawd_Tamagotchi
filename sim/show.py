@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """tools/present.py on the simulated chip instead of the board: the same script, the same bytes, only the serial line is a pipe.
 
-    python3 sim/show.py [--lang zh|en] [--lag N] [SCENE ...]      runs these scenes (default: all), each after the other, and says what went wrong
+    python3 sim/show.py [--lag N] [SCENE ...]      runs these scenes (default: all), each after the other, and says what went wrong
     python3 sim/show.py --look                                   first steps only: prints what the script reads from the screen
     python3 sim/show.py --replay build/present.rec [SECONDS]     what happened on the real board, from the script's own record
 
@@ -100,7 +100,7 @@ class Window:
         subprocess.run([sys.executable, "sim/shot.py", "shot", name + ".png", "4"], check=False)
 
 
-def scenes(names, lag, tag):
+def scenes(names, lag, tag, at=None, day=None):
     chip = Chip(lag)
     window = Window(chip, tag)
     show = present.Show(chip, window)
@@ -109,11 +109,25 @@ def scenes(names, lag, tag):
     def note(s):
         print(f"[{chip.ticks:5} {time.time() - t:4.0f}s] {s}: here={show.here()} game={show.game()} panel={show.panel()} hint={show.hint()!r} x={show.x:.0f} clock={show.clock()} below={window.text(51)!r}", flush=True)
     show.note = note
+    tick, left = show.tick, [150]
+
+    def patient():                                             # the last picture stays until somebody presses a key: here that is after five seconds
+        tick()
+        left[0] -= show.waits
+        show.go = show.go or left[0] < 0
+    show.tick = patient
     chip.record = None
     show.out = b"\r"
     try:
         show.prepare()
         note("ready")
+        if day:
+            chip.do(f"poke day {day}")
+        if at:                                                 # not on foot, to save time
+            for cmd in (f"poke go_x {at[1]}", "poke go_y 80", f"poke go_m {at[0] + 1}"):
+                chip.do(cmd)
+            show.wait(60)
+            show.x, show.sure = float(at[1]), True
         show.perform(names)
     except pilot.Lost as err:
         show.failed.append(("start", str(err)))
@@ -203,10 +217,11 @@ def look(lag):
 if __name__ == "__main__":
     a = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     a.add_argument("scene", nargs="*")
-    a.add_argument("--lang", default="zh")
     a.add_argument("--lag", type=int, default=1)
     a.add_argument("--look", action="store_true")
     a.add_argument("--replay", metavar="FILE")
+    a.add_argument("--at", nargs=2, type=int, metavar=("PLACE", "X"), help="puts him there first")
+    a.add_argument("--day", type=int, help="the day it is: another cave, other weather")
     a.add_argument("--tag", default="all", help="name of the pictures in build/shots")
     a = a.parse_args()
     if a.replay:
@@ -214,4 +229,4 @@ if __name__ == "__main__":
     elif a.look:
         look(a.lag)
     else:
-        sys.exit(not scenes(a.scene or tuple(present.SCENES), a.lag, a.tag))
+        sys.exit(not scenes(a.scene or tuple(present.SCENES), a.lag, a.tag, a.at, a.day))
