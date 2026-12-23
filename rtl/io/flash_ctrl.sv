@@ -3,7 +3,6 @@
 // It can only reach the last 512 KB of the flash: the upper five address bits are
 // constants, so no register value can touch the bitstream. Erase and program need
 // a two-word arm sequence and are single-shot.
-`default_nettype none
 module flash_ctrl
   import clawd_pkg::*;
   import regs_pkg::*;
@@ -65,7 +64,7 @@ module flash_ctrl
   logic       b_go, b_run, b_done;
   logic [7:0] b_tx, b_sh;
   logic [5:0] b_cnt;                       // {bit[2:0], phase[2:0]}
-  logic [1:0] miso_s;
+  (* ASYNC_REG = "TRUE" *) logic [1:0] miso_s;
   always_ff @(posedge clk) begin
     miso_s <= {miso_s[0], spi_miso};
     b_done <= 1'b0;
@@ -125,16 +124,19 @@ module flash_ctrl
     if (ms) ms_cnt <= ms_cnt + 1'b1;
 
     case (st)
-      // STARTUPE2 swallows the first clock pulses after configuration: send 16 while the flash is deselected
+      // STARTUPE2 swallows the first clock pulses after configuration: send 16 while the flash is deselected.
+      // Then wait until the flash is ready: the RESET button may have come in the middle of an erase, which goes on without us.
       S_BOOT: begin
         b_tx <= 8'hFF;
         b_go <= 1'b1;
         cnt  <= '0;
+        gap  <= '0;
         st   <= S_BOOT2;
       end
       S_BOOT2: if (b_done) begin
         cnt <= cnt + 1'b1;
-        if (cnt == 9'd1) st <= S_IDLE;
+        step <= 2'd2;
+        if (cnt == 9'd1) st <= S_GAP;
         else b_go <= 1'b1;
       end
       S_IDLE: if (kick) begin
@@ -254,4 +256,3 @@ module flash_ctrl
     end
   end
 endmodule
-`default_nettype wire

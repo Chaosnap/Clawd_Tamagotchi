@@ -27,6 +27,14 @@ func note(s, n) { lock { if (scene != SC_TITLE && note_in - note_out < 6) { note
 func notes() {                         // thread TH_TOAST
   var s, w, i;
   while (1) {
+    while (SYS_TCOLS < 160 || SYS_TROWS < 50) {                // in the corner that every window shows
+      s = T("Window too small: 160 x 50 needed. Make the letters smaller.", "窗口太小：要 160 x 50 格，把字调小一点。");
+      w = width(s, 0) + 2;
+      fill(TX_NOTE, w, ST_NOTE << 12 | ' '); puts(TX_NOTE + 1, s, ST_NOTE);
+      window(W_NOTE, 0, 0, w, 1, TX_NOTE);
+      wait(15);
+      shut(W_NOTE);
+    }
     if (note_out < note_in) {
       s = note_s[note_out % 6]; i = note_n[note_out % 6];
       w = min(width(s, i), 116) + 4;

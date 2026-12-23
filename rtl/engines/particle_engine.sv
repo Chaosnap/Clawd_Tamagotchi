@@ -3,7 +3,6 @@
 //
 // All small fractions are rounded at random, (v + random) >>> n: on average nothing drifts, and
 // slow movements stay possible although velocities have only four fraction bits.
-`default_nettype none
 module particle_engine
   import clawd_pkg::*;
   import regs_pkg::*;
@@ -474,4 +473,3 @@ module particle_engine
   end
   wire unused_p = &{1'b0, rng[31:30], wm_rd[13:0], m_p[3:0], tx[8], hit[15:12]};
 endmodule
-`default_nettype wire

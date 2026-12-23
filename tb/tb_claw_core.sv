@@ -6,7 +6,9 @@ module tb_claw_core;
   logic clk = 0, rst = 1, tick = 0;
   always #5 clk = ~clk;
   logic idle, dbg_valid; logic [31:0] live; logic [4:0] dbg_tid; logic [15:0] dbg_data, bus_rdata; bus_t bus;
-  claw_core dut (.clk, .rst, .tick, .idle, .live, .rng(32'h0), .bus, .bus_rdata, .dbg_valid, .dbg_tid, .dbg_data);
+  logic [11:0] x_addr, x1; logic [15:0] x_data, x2, spare [0:4095]; initial $readmemh("mem/spare.mem", spare);
+  always @(posedge clk) begin x1 <= x_addr; x2 <= spare[x1]; x_data <= x2; end
+  claw_core dut (.clk, .rst, .tick, .idle, .live, .rng(32'h0), .bus, .bus_rdata, .x_addr, .x_data, .dbg_valid, .dbg_tid, .dbg_data);
   logic [15:0] mem [0:65535]; logic [15:0] q [1:3];
   initial foreach (mem[i]) mem[i] = 0;
   always @(posedge clk) begin

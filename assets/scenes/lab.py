@@ -48,9 +48,8 @@ for x, y in enumerate((49, 47, 46, 46, 47, 49, 51, 52, 52)):
 c.set(115, 45, WHITE).set(117, 45, GLOW_R).rect(115, 48, 3, 2, SEA).rect(115, 52, 3, 2, SEA)
 c.rect(99, 56, 22, 2, SILVER).rect(101, 58, 2, 18, STEEL).rect(117, 58, 2, 18, STEEL).hline(103, 68, 14, STEEL).rect(104, 62, 10, 6, OAK).hline(104, 62, 10, TAN).rect(100, 76, 4, 4, INK).rect(116, 76, 4, 4, INK)
 
-# glass tank, x 124..147: sand, water, a plant
-c.rect(124, 44, 24, 22, DEEP).rect(125, 52, 22, 13, WAT0).hline(125, 52, 22, WAT3).rect(125, 60, 22, 5, TAN).hline(127, 59, 8, TAN).hline(125, 60, 5, SAND).hline(138, 60, 6, SAND)
-c.vline(142, 54, 6, SAGE).set(141, 55, LEAF).set(143, 57, LEAF).set(129, 48, GOLD).set(129, 50, GOLD).set(130, 57, GOLD)
+# glass tank, x 124..147: what lives in it is computed, not painted
+c.rect(124, 44, 24, 22, DEEP)
 c.frame(123, 43, 26, 24, SILVER).hline(123, 43, 26, FOG).vline(126, 45, 6, PALE).vline(127, 45, 3, PALE)
 c.rect(122, 67, 28, 2, STEEL).rect(124, 69, 3, 11, SLATE).rect(145, 69, 3, 11, SLATE).vline(124, 69, 11, STEEL).vline(145, 69, 11, STEEL).rect(130, 69, 12, 5, COAL).set(132, 71, GLOW_G).set(135, 71, GLOW_Y).set(138, 71, GLOW_R)
 

@@ -1,6 +1,7 @@
 // Large read-only memory built from banks of 4096 words (the last one may be smaller), two read ports, latency 3.
 // Bank n is initialised from <INIT>_b<n>.mem. Addresses beyond the fitted banks read 0.
-`default_nettype none
+// The banks are written as RAMs whose write enable never comes and hides that from the optimiser: for one write port and
+// two read ports Vivado documents one block RAM per word column, a ROM with two read ports it may build twice.
 `include "mem_path.svh"
 module rom_banked #(
   parameter int W     = 18,
@@ -20,6 +21,9 @@ module rom_banked #(
   logic [BW-1:0] a_sel2, b_sel2;
   logic [W-1:0]  a_q [0:BANKS-1];
   logic [W-1:0]  b_q [0:BANKS-1];
+  (* dont_touch = "true" *) logic never;
+  initial never = 1'b0;
+  always @(posedge clk) never <= 1'b0;
 
   always_ff @(posedge clk) begin
     a_addr1 <= a_addr;
@@ -33,13 +37,16 @@ module rom_banked #(
       localparam logic [7:0] DIGIT = 8'h30 + 8'(g);
       localparam int DEPTH = (g == BANKS - 1) ? KWORDS * 1024 - g * 4096 : 4096;
       localparam int DW    = $clog2(DEPTH);
-      (* rom_style = "block" *) logic [W-1:0] mem [0:DEPTH-1];
+      (* ram_style = "block" *) logic [W-1:0] mem [0:DEPTH-1];
       if (INIT != "") begin : g_init
         initial $readmemh({`MEM_PATH, INIT, "_b", DIGIT, ".mem"}, mem);
       end else begin : g_zero
         initial for (int i = 0; i < DEPTH; i++) mem[i] = '0;
       end
-      always_ff @(posedge clk) a_q[g] <= mem[a_addr1[DW-1:0]];
+      always_ff @(posedge clk) begin
+        if (never) mem[a_addr1[DW-1:0]] <= '0;
+        a_q[g] <= mem[a_addr1[DW-1:0]];
+      end
       always_ff @(posedge clk) b_q[g] <= mem[b_addr1[DW-1:0]];
     end
   endgenerate
@@ -53,4 +60,3 @@ module rom_banked #(
     end
   end
 endmodule
-`default_nettype wire

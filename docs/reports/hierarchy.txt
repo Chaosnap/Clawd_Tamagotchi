@@ -1,0 +1,99 @@
+Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version : Vivado v.2025.2 (lin64) Build 6299465 Fri Nov 14 12:34:56 MST 2025
+| Date         : Wed Dec 23 19:18:04 2026
+| Design       : clawd_top
+| Device       : xc7a35ticsg324-1L
+| Speed File   : -1L
+| Design State : Routed
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+Utilization Design Information
+
+Table of Contents
+-----------------
+1. Utilization by Hierarchy
+
+1. Utilization by Hierarchy
+---------------------------
+
++-------------------+----------------------------+------------+------------+---------+------+-------+--------+--------+------------+
+|      Instance     |           Module           | Total LUTs | Logic LUTs | LUTRAMs | SRLs |  FFs  | RAMB36 | RAMB18 | DSP Blocks |
++-------------------+----------------------------+------------+------------+---------+------+-------+--------+--------+------------+
+| clawd_top         |                      (top) |      15682 |      12835 |    2490 |  357 | 11354 |     45 |      7 |         15 |
+|   (clawd_top)     |                      (top) |         51 |         51 |       0 |    0 |    62 |      0 |      0 |          0 |
+|   u_core          |                 clawd_core |      15087 |      12432 |    2298 |  357 | 10889 |     45 |      7 |         15 |
+|     (u_core)      |                 clawd_core |         93 |         81 |      12 |    0 |    19 |      0 |      0 |          0 |
+|     u_ca          |                  ca_engine |       1209 |       1118 |      52 |   39 |   568 |      0 |      4 |          0 |
+|       (u_ca)      |                  ca_engine |       1060 |       1021 |       0 |   39 |   568 |      0 |      0 |          0 |
+|     u_comp        |                 compositor |       2503 |       2371 |      77 |   55 |  2042 |     18 |      1 |          5 |
+|       (u_comp)    |                 compositor |        527 |        502 |       0 |   25 |   835 |      0 |      0 |          3 |
+|       u_back      |            compositor_back |        435 |        417 |       0 |   18 |   288 |      0 |      0 |          0 |
+|       u_blit      |            compositor_blit |        361 |        361 |       0 |    0 |   268 |      0 |      0 |          0 |
+|       u_gfx       |             compositor_gfx |         58 |         56 |       0 |    2 |    60 |     14 |      0 |          0 |
+|       u_light     |           compositor_light |       1041 |        978 |      53 |   10 |   591 |      0 |      0 |          2 |
+|         (u_light) |           compositor_light |        538 |        528 |       0 |   10 |   591 |      0 |      0 |          2 |
+|         u_edge    |    lutram__parameterized16 |        214 |        193 |      21 |    0 |     0 |      0 |      0 |          0 |
+|         u_slope   |    lutram__parameterized17 |         86 |         70 |      16 |    0 |     0 |      0 |      0 |          0 |
+|         u_step    | lutram__parameterized17_36 |        204 |        188 |      16 |    0 |     0 |      0 |      0 |          0 |
+|     u_cpu         |                  claw_core |       2766 |       1968 |     552 |  246 |  1801 |     13 |      0 |          6 |
+|       (u_cpu)     |                  claw_core |       1563 |       1364 |       0 |  199 |  1240 |      0 |      0 |          1 |
+|       u_code      |                 rom_banked |        112 |        109 |       0 |    3 |    50 |     10 |      0 |          0 |
+|       u_ds0       |     lutram__parameterized1 |        219 |         43 |     176 |    0 |     0 |      0 |      0 |          0 |
+|       u_ds1       |  lutram__parameterized1_31 |        180 |          4 |     176 |    0 |     0 |      0 |      0 |          0 |
+|       u_noise     |            claw_core_noise |        370 |        326 |       0 |   44 |   479 |      0 |      0 |          5 |
+|       u_rs        |     lutram__parameterized2 |        170 |         10 |     160 |    0 |     0 |      0 |      0 |          0 |
+|     u_ent         |              entity_engine |       1038 |        898 |     140 |    0 |   737 |      0 |      0 |          0 |
+|       (u_ent)     |              entity_engine |        874 |        874 |       0 |    0 |   737 |      0 |      0 |          0 |
+|       u_box       |     lutram__parameterized5 |         58 |          6 |      52 |    0 |     0 |      0 |      0 |          0 |
+|       u_hit       |  lutram__parameterized6_30 |        106 |         18 |      88 |    0 |     0 |      0 |      0 |          0 |
+|     u_flash       |                 flash_ctrl |        223 |        135 |      88 |    0 |   163 |      0 |      0 |          0 |
+|       (u_flash)   |                 flash_ctrl |         86 |         86 |       0 |    0 |   163 |      0 |      0 |          0 |
+|       u_buf_a     |  lutram__parameterized7_27 |         66 |         22 |      44 |    0 |     0 |      0 |      0 |          0 |
+|       u_buf_b     |  lutram__parameterized7_28 |         71 |         27 |      44 |    0 |     0 |      0 |      0 |          0 |
+|     u_inp         |                 input_ctrl |        309 |        309 |       0 |    0 |   364 |      0 |      0 |          0 |
+|       (u_inp)     |                 input_ctrl |        135 |        135 |       0 |    0 |   278 |      0 |      0 |          0 |
+|       u_deb       |        input_ctrl_debounce |        115 |        115 |       0 |    0 |    60 |      0 |      0 |          0 |
+|       u_events    |          input_ctrl_events |         59 |         59 |       0 |    0 |    26 |      0 |      0 |          0 |
+|     u_led         |                 led_engine |        424 |        400 |      24 |    0 |   516 |      0 |      0 |          1 |
+|       (u_led)     |                 led_engine |        397 |        397 |       0 |    0 |   516 |      0 |      0 |          1 |
+|     u_life        |                life_engine |       1713 |       1480 |     233 |    0 |  1277 |      1 |      1 |          0 |
+|       (u_life)    |                life_engine |       1059 |       1059 |       0 |    0 |  1207 |      0 |      0 |          0 |
+|       u_forms     |    lutram__parameterized13 |        108 |         64 |      44 |    0 |     0 |      0 |      0 |          0 |
+|       u_mean      |    lutram__parameterized12 |        213 |        146 |      67 |    0 |    67 |      0 |      0 |          0 |
+|       u_q         |    lutram__parameterized11 |        110 |         76 |      34 |    0 |     0 |      0 |      0 |          0 |
+|       u_sp        |  lutram__parameterized7_24 |        103 |         59 |      44 |    0 |     0 |      0 |      0 |          0 |
+|       u_spr       |  lutram__parameterized7_25 |         64 |         20 |      44 |    0 |     0 |      0 |      0 |          0 |
+|     u_pal         |             palette_engine |        943 |        627 |     316 |    0 |   486 |      0 |      0 |          0 |
+|       (u_pal)     |             palette_engine |        483 |        483 |       0 |    0 |   486 |      0 |      0 |          0 |
+|       u_cur       |    lutram__parameterized20 |        154 |         26 |     128 |    0 |     0 |      0 |      0 |          0 |
+|       u_lv        |  lutram__parameterized4_20 |         86 |         74 |      12 |    0 |     0 |      0 |      0 |          0 |
+|       u_sent      | lutram__parameterized20_23 |         96 |          0 |      96 |    0 |     0 |      0 |      0 |          0 |
+|     u_part        |            particle_engine |       1103 |        953 |     150 |    0 |   532 |      1 |      0 |          0 |
+|       (u_part)    |            particle_engine |        651 |        651 |       0 |    0 |   529 |      0 |      0 |          0 |
+|       u_em        |     lutram__parameterized7 |        201 |        157 |      44 |    0 |     0 |      0 |      0 |          0 |
+|       u_emr       |  lutram__parameterized7_16 |         65 |         21 |      44 |    0 |     0 |      0 |      0 |          0 |
+|       u_pool      |    ram_sdp__parameterized1 |         66 |         66 |       0 |    0 |     3 |      1 |      0 |          0 |
+|     u_path        |                path_engine |        413 |        269 |     144 |    0 |   291 |      1 |      0 |          2 |
+|       (u_path)    |                path_engine |        175 |        175 |       0 |    0 |   275 |      0 |      0 |          2 |
+|       u_open      |    lutram__parameterized15 |         59 |         27 |      32 |    0 |     0 |      0 |      0 |          0 |
+|       u_queue     |     lutram__parameterized6 |        154 |         66 |      88 |    0 |    16 |      0 |      0 |          0 |
+|     u_rng         |                      rng32 |         69 |         69 |       0 |    0 |    32 |      0 |      0 |          0 |
+|     u_sys         |                   sys_ctrl |        219 |        219 |       0 |    0 |   495 |      0 |      0 |          0 |
+|     u_term        |                term_engine |       1530 |       1116 |     398 |   16 |  1137 |      5 |      0 |          1 |
+|       (u_term)    |                term_engine |        341 |        341 |       0 |    0 |   387 |      0 |      0 |          0 |
+|       u_cpt       |    ram_sdp__parameterized7 |        366 |         72 |     294 |    0 |   236 |      0 |      0 |          0 |
+|       u_row       |            term_engine_row |        518 |        442 |      60 |   16 |   428 |      5 |      0 |          1 |
+|         (u_row)   |            term_engine_row |        313 |        297 |       0 |   16 |   412 |      0 |      0 |          1 |
+|         u_sh1     | ram_sdp__parameterized6_12 |         69 |         69 |       0 |    0 |     0 |      2 |      0 |          0 |
+|       u_say       |            term_engine_say |        215 |        215 |       0 |    0 |    86 |      0 |      0 |          0 |
+|     u_tin         |                 term_input |        261 |        261 |       0 |    0 |   289 |      0 |      0 |          0 |
+|     u_world       |                  world_mem |        297 |        184 |     112 |    1 |   122 |      6 |      0 |          0 |
+|       u_ram       |                 ram_banked |         61 |         61 |       0 |    0 |    75 |      6 |      0 |          0 |
+|   u_uart          |                   uart_phy |        547 |        355 |     192 |    0 |   403 |      0 |      0 |          0 |
+|     (u_uart)      |                   uart_phy |        257 |        257 |       0 |    0 |   223 |      0 |      0 |          0 |
+|     u_fifo        |                  fifo_sync |        290 |         98 |     192 |    0 |   180 |      0 |      0 |          0 |
++-------------------+----------------------------+------------+------------+---------+------+-------+--------+--------+------------+
+* Note: The sum of lower-level cells may be larger than their parent cells total, due to cross-hierarchy LUT combining
+
+

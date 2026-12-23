@@ -1,7 +1,6 @@
 // Large RAM built from banks of 4096 words (the last one may be smaller): port A reads and writes, port B reads.
 // Latency 3 on both ports: address register, block RAM, bank select register.
 // Bank n is initialised from <INIT>_b<n>.mem. Addresses beyond the fitted banks read 0.
-`default_nettype none
 `include "mem_path.svh"
 module ram_banked #(
   parameter int W     = 16,
@@ -63,4 +62,3 @@ module ram_banked #(
     end
   end
 endmodule
-`default_nettype wire

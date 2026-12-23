@@ -54,8 +54,8 @@ func main() { spawn(8, npc_moss, 3); }     // thread 0 starts in main()
   same number of parameters, 0 or 1. The compiler has to know who can be called: functions that stand in a table are called as `call(TABLE[i])`, directly; a call through a variable
   reaches the functions whose names are used as values inside other functions (`pick(title, n, food_line, 0)`) and that have the same number of parameters.
 * A thread that returns from its entry function halts.
-* Unused functions, tables and strings are not placed in memory. Constants first fill what the variables leave free in the data RAM, then the code memory
-  (instructions must stay in its first 16K words, constants may lie behind them).
+* Unused functions, tables and strings are not placed in memory. Instructions and constants share the code memory; how constants are spread over
+  the memories is described under "Strings". Conditional jumps reach only the 16K words in which they stand, so no function is laid across the border at 16 384.
 * Pieces of code that occur several times become shared pieces (`_0`, `_1` .. in the listing). They may nest three deep on top of the program's own calls. `--quick` switches this off.
 
 ## Statements
@@ -96,10 +96,16 @@ Built-in functions, one instruction each unless noted:
 | `sxt8(a)`, `swapb(a)`, `lo(a)`, `hi(a)` | bytes |
 | `peek(a)`, `poke(a, v)`, `ldc(a)` | data space by address; constant (a table, a table entry or a string) by address |
 | `dbg(v)` | prints in simulation |
+| `reboot()` | starts the program again from address 0; the variables are cleared, WORLD, VEG and TEXT keep what they hold |
+| `pairs()`, `save_id()`, `save_len()` | table of the packed byte pairs (see "Strings"); checksum of the names and sizes of all `persist` variables, and how many words they are: a saved game fits only if both agree |
 
 ## Strings
 
 A string literal is the address of packed text among the constants: two bytes per word, low byte first, 0 at the end.
+
+Constants live in four places, and `ldc(a)` reads them all: tables that are read often go behind the variables in the data memory (0x7000 + word), text behind them and then into the spare bits of the
+picture memory (0x6000 + word: block RAM is 36 bits wide, pictures need 32), everything else into the code memory. The compiler therefore also writes the first digit of every line of `mem/gfx_b0..3.mem`;
+run it after `tools/build_assets.py`.
 `T("Hello", "你好")` picks the literal of the language chosen at compile time.
 
 Byte codes: 0x20..0x7E ASCII; 0x0A line break; 0x10..0x1F switch to text style 0..15 (written `\s0` .. `\sF`); 0x80..0xFF narrow symbol with that glyph code;

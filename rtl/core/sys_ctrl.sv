@@ -1,6 +1,5 @@
 // The conductor: runs the phases of every tick, starts frames, and holds the
 // SYS register block (time, terminal status, performance counters).
-`default_nettype none
 module sys_ctrl
   import clawd_pkg::*;
   import regs_pkg::*;
@@ -274,4 +273,3 @@ module sys_ctrl
     rdata <= re2 ? q2 : 16'h0;
   end
 endmodule
-`default_nettype wire

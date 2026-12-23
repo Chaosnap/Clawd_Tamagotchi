@@ -59,13 +59,14 @@ set_false_path -to   [get_ports {led[*] led0_* led1_* led2_* led3_*}]
 set_false_path -from [get_ports uart_txd_in]
 set_false_path -to   [get_ports uart_rxd_out]
 ## Save flash: 10 MHz SPI generated in logic. Data change half an SPI period (at least 40 ns)
-## before the edge that samples them, so the pins only need a loose bound.
-set_max_delay -datapath_only -from [all_registers] -to [get_ports {qspi_cs qspi_dq[*]}] 20.0
-set_max_delay -datapath_only -from [get_ports {qspi_dq[1]}] -to [all_registers] 20.0
+## before the edge that samples them, so the pins only need a loose bound; the answer goes through a synchroniser.
+set_max_delay -datapath_only -from [get_clocks -of_objects [get_pins u_mmcm/CLKOUT0]] -to [get_ports {qspi_cs qspi_dq[0]}] 20.0
+set_false_path -from [get_ports {qspi_dq[1]}]
 
-## Configuration: 3.3 V bank, compressed image, quad SPI boot
+## Configuration: 3.3 V bank, compressed image
 set_property CFGBVS VCCO [current_design]
 set_property CONFIG_VOLTAGE 3.3 [current_design]
 set_property BITSTREAM.GENERAL.COMPRESS TRUE [current_design]
 set_property BITSTREAM.CONFIG.CONFIGRATE 33 [current_design]
-set_property BITSTREAM.CONFIG.SPI_BUSWIDTH 4 [current_design]
+## One data line: slower to start (0.4 s) than four, but it does not depend on the quad enable bit of the flash.
+set_property BITSTREAM.CONFIG.SPI_BUSWIDTH 1 [current_design]

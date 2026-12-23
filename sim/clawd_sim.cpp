@@ -1,7 +1,13 @@
 // Plays CLAWD.OS without a board: the real RTL plus time, buttons, flash and a strict terminal.
 // Commands and purpose: docs/spec/SIMULATION.md. Nothing here knows the rules of the game.
+#ifdef BOARD                                     // the whole board from the outside, RTL or Vivado's netlist: sim/board.sh
+#include "Vpins.h"
+typedef Vpins Chip;
+#else
 #include "Vclawd_core.h"
 #include "Vclawd_core___024root.h"
+typedef Vclawd_core Chip;
+#endif
 #include "verilated.h"
 #if VM_TRACE
 #include "verilated_fst_c.h"
@@ -26,7 +32,7 @@ using std::string; using std::vector;
 typedef uint8_t u8; typedef uint16_t u16; typedef uint32_t u32; typedef uint64_t u64;
 
 static VerilatedContext* ctx;
-static Vclawd_core* top;
+static Chip* top;
 #define R top->rootp
 #if VM_TRACE
 static VerilatedFstC* wave;
@@ -90,7 +96,7 @@ struct Flash {
 struct Term {
   struct Cell { u32 ch = ' '; int w = 1; int fg = -1, bg = -1; };          // colour: -1 default, 0..255 palette, 1<<24 | rgb
   int cols = 160, rows = 50; bool there = false, kitty = true;
-  vector<vector<Cell>> main_, alt, *g = &main_;
+  vector<vector<Cell>> main_, alt, *g = &main_; bool torn = false;         // RESET has come in the middle of a sequence
   int x = 0, y = 0, top_ = 0, bottom = 49, fg = -1, bg = -1, last = 0, lastw = 1, keyboard = 0;
   std::map<int, bool> modes; std::map<int, u32> pal; string title, buf;
   u64 bytes = 0, frames = 0, framebytes = 0, framestart = 0; vector<u32> sizes;
@@ -122,8 +128,10 @@ struct Term {
     size_t n = buf.size(); u8 c = buf[0];
     if (c == 0x1B) {
       if (n < 2) return;
+      if (buf[1] == '\\') { torn = false; buf.clear(); return; }
+      if (torn && b == 0x1B && buf[1] != ']') { buf = "\x1b"; return; }                            // a new sequence ends one that was cut off
       if (buf[1] == '[') { if (n > 2 && b >= 0x40) { csi(buf.substr(2, n - 3), b); buf.clear(); } else if (n > 60) bad("CSI too long"); }
-      else if (buf[1] == ']') { if (n > 3 && b == '\\' && buf[n - 2] == 0x1B) { osc(buf.substr(2, n - 4)); buf.clear(); } else if (n > 8000) bad("OSC too long"); }
+      else if (buf[1] == ']') { if (n > 3 && b == '\\' && buf[n - 2] == 0x1B) { if (torn) torn = false; else osc(buf.substr(2, n - 4)); buf.clear(); } else if (n > 8000) bad("OSC too long"); }
       else bad("unknown escape");
       return;
     }
@@ -136,6 +144,7 @@ struct Term {
     buf.clear();
     put(cp, cp >= 0x2E80 && cp < 0xFFE8 ? 2 : 1);
   }
+  void restart() { torn = !buf.empty() && buf[0] == 0x1B; if (!torn) buf.clear(); modes[2026] = false; }         // RESET: whatever was on its way ends here
   void bad(const char* why) {
     string s; for (u8 c : buf) { char t[8]; snprintf(t, 8, c > 32 && c < 127 ? "%c" : "<%02x>", c); s += t; }
     complain("terminal: %s: %s", why, s.c_str()); buf.clear();
@@ -241,6 +250,29 @@ static string func_at(int pc) {
   string s = "?"; for (auto& f : funcs) { if (f.second > pc) break; s = f.first; } return s;
 }
 
+#ifdef BOARD
+static const int BIT = 40;                      // clocks per bit: 2 Mbaud
+static int rx_sh, tx_n = -1, tx_sh; static u64 rx_at = 0, tx_at; static bool rx_on = false; static u32 pins_was = ~0u; static FILE* pinlog = nullptr;
+static void step() {
+  if (!rx_on && !rx.empty()) { rx_sh = 1 << 9 | rx.front() << 1; rx.pop_front(); rx_at = cycles; rx_on = true; }
+  if (rx_on) { u64 k = (cycles - rx_at) / BIT; if (k > 9) rx_on = false; else top->rxd = rx_sh >> k & 1; }
+  top->clk = 0; top->eval(); top->clk = 1; top->eval(); cycles++;
+  flash.pins(top->spi_cs_n, top->spi_sck, top->spi_mosi);
+  if (tx_n < 0) { if (!top->txd) { tx_n = 0; tx_at = cycles; tx_sh = 0; } }
+  else if (cycles - tx_at == (u64)(tx_n + 1) * BIT + BIT / 2) {                  // the middle of a bit
+    if (tx_n < 8) tx_sh |= top->txd << tx_n++;
+    else { if (!top->txd) complain("serial line: no stop bit"); if (reading) term.feed(tx_sh); tx_n = -1; }
+  }
+  u32 v = top->txd | top->led << 1 | top->rgb << 5 | top->spi_cs_n << 17 | top->spi_sck << 18 | top->spi_mosi << 19;
+  if (pinlog && v != pins_was) { u64 q = cycles << 20 | v; fwrite(&q, 8, 1, pinlog); }
+  pins_was = v;
+  if (ctx->gotError() || ctx->gotFinish()) { printf("ERROR (%s): the chip stopped\n", where.c_str()); exit(1); }
+}
+static u64 busiest = 0, busy_sum = 0, busy_n = 0;
+static bool tick() { for (u64 end = cycles + 8000000 / 3; cycles < end;) step(); ticks_done++; return true; }
+static u16 bus_read(u16) { complain("there is no way to look into the chip"); return 0; }
+static void bus_write(u16, u16) { bus_read(0); }
+#else
 static void step() {
   top->ms = 0;
   if (ms_left > 0 && cycles >= ms_next) { top->ms = 1; ms_left--; ms_next = cycles + 64; }
@@ -295,6 +327,7 @@ static void bus_write(u16 a, u16 v) {
   R->clawd_core__DOT__u_cpu__DOT__sim_we = 1; R->clawd_core__DOT__u_cpu__DOT__sim_addr = a; R->clawd_core__DOT__u_cpu__DOT__sim_wdata = v;
   step(); R->clawd_core__DOT__u_cpu__DOT__sim_we = 0; for (int i = 0; i < 8; i++) step();
 }
+#endif
 
 // ---------------------------------------------------------------- names of variables and registers
 struct Sym { int base, words, stride; std::map<string, int> fields; };
@@ -353,6 +386,9 @@ static string flat() { string s = text_rows(), o; for (size_t i = 0; i < s.size(
 
 // The terminal must show what the machine believes it shows: HARDWARE.md section 14.
 static u16 cptable[1024];
+#ifdef BOARD
+static void check() { bus_read(0); }
+#else
 static void check() {
   if (!term.there || !R->clawd_core__DOT__present) { complain("check: no terminal"); return; }
 #define ROW(x) top->rootp->clawd_core__DOT__u_term__DOT__u_row__DOT__##x##__DOT__mem
@@ -387,6 +423,7 @@ static void check() {
   }
   if (bad) complain("check: %d cells differ", bad); else printf("check ok\n");
 }
+#endif
 
 // ---------------------------------------------------------------- keys
 static const std::map<string, int> KEYS = {{"enter", 13}, {"space", 32}, {"esc", 27}, {"tab", 9}, {"backspace", 127}};
@@ -442,7 +479,7 @@ static bool command(const vector<string>& w) {
   else if (c == "expect") { if (flat().find(w[1]) == string::npos) { complain("text \"%s\" is not on the screen:", w[1].c_str()); printf("%s", text_rows().c_str()); } }
   else if (c == "wait_text") { int n = num(2, 300), i = 0; while (flat().find(w[1]) == string::npos && i++ < n) if (!tick()) break; if (i > n) { complain("text \"%s\" did not come:", w[1].c_str()); printf("%s", text_rows().c_str()); } }
   else if (c == "peek") { for (size_t i = 1; i < w.size(); i++) { int a; if (address(w[i], a)) { u16 v = bus_read(a); printf("%s = %d (0x%04x)\n", w[i].c_str(), (int16_t)v, v); } } }
-  else if (c == "dump") { int a; if (address(w[1], a)) { for (int i = 0; i < num(2, 16); i++) printf("%s%6d", i % 16 ? "" : i ? "\n" : "", (int16_t)bus_read(a + i)); printf("\n"); } }
+  else if (c == "dump") { int a; if (address(w[1], a)) { for (int i = 0; i < num(2, 16); i++) printf("%s%7d", i % 16 ? "" : i ? "\n" : "", (int16_t)bus_read(a + i)); printf("\n"); } }
   else if (c == "poke") { int a, v; if (address(w[1], a) && number(w[2], v)) bus_write(a, v); else complain("poke %s", w[1].c_str()); }
   else if (c == "assert" || c == "until") {
     int a, v; if (!address(w[1], a) || !number(w[3], v)) complain("bad %s", c.c_str());
@@ -460,6 +497,11 @@ static bool command(const vector<string>& w) {
     for (auto r : reg) { int a; if (address(r, a)) printf(" %s %d", r + 8, bus_read(a) * 16); } printf("; %.0f clocks per tick simulated\n", (double)(cycles - st_cycles) / t);
     st_ticks = ticks_done; st_bytes = term.bytes; st_frames = term.frames; st_cycles = cycles; busiest = busy_sum = busy_n = 0;
   }
+#ifdef BOARD
+  else if (c == "clocks") for (int i = num(1, 1); i > 0; i--) step();
+  else if (c == "pins") pinlog = fopen(w[1].c_str(), "wb");                     // every change of a pin with its clock
+  else if (c == "reset") { top->ck_rst = 0; for (int i = 0; i < 5000000; i++) step(); top->ck_rst = 1; term.restart(); }
+#else
   else if (c == "threads") {
     static const char* sn[] = {"-", "run", "sleep", "?"};
     for (int i = 0; i < 32; i++) {
@@ -468,9 +510,10 @@ static bool command(const vector<string>& w) {
       u64 v = (u64)q; printf("  thread %2d %-5s %s+%d stack %d calls %d\n", i, sn[s], func_at(v >> 26 & 0x7FFF).c_str(), 0, (int)(v >> 5 & 31), (int)(v & 31));
     }
   }
+  else if (c == "reset") { top->rst = 1; for (int i = 0; i < 20; i++) step(); top->rst = 0; term.restart(); }
+#endif
   else if (c == "dbg") dbg_on = w[1] == "on";
   else if (c == "flash") { if (w[1] == "save") { std::ofstream f(w[2], std::ios::binary); f.write((char*)flash.mem.data(), flash.mem.size()); } else { std::ifstream f(w[2], std::ios::binary); if (!f.read((char*)flash.mem.data(), flash.mem.size())) complain("cannot read %s", w[2].c_str()); } }
-  else if (c == "reset") { top->rst = 1; for (int i = 0; i < 20; i++) step(); top->rst = 0; }
   else if (c == "echo") printf("%s\n", w.size() > 1 ? w[1].c_str() : "");
   else complain("unknown command '%s'", c.c_str());
   fflush(stdout); return errors == before;
@@ -489,14 +532,18 @@ int main(int argc, char** argv) {
     ctx->traceEverOn(true); wave = new VerilatedFstC;
 #endif
     ++i; } else if (a[0] != '+') file = a; }
-  top = new Vclawd_core(ctx);
+  top = new Chip(ctx);
 #if VM_TRACE
   if (wave) { top->trace(wave, 99); for (int i = 1; i < argc; i++) if (!strcmp(argv[i], "--trace")) wave->open(argv[i + 1]); }
 #endif
   load_syms("build/sym.txt");
   { std::ifstream f("mem/cptable.mem"); string l; int i = 0; while (i < 1024 && std::getline(f, l)) cptable[i++] = strtoul(l.c_str(), 0, 16); }
   term.reply = &rx; term.size(160, 50);
+#ifdef BOARD
+  top->ck_rst = top->rxd = top->spi_miso = 1;
+#else
   top->baud = 20000; top->spi_miso = 1; top->rst = 1; for (int i = 0; i < 20; i++) step(); top->rst = 0; for (int i = 0; i < 3000; i++) step();
+#endif
   auto t0 = std::chrono::steady_clock::now();
   int line = 0; std::istringstream one(cmds); std::ifstream in; if (!have && !file.empty() && file != "-") { in.open(file); if (!in) { printf("cannot read %s\n", file.c_str()); return 2; } }
   std::istream& src = have ? (std::istream&)one : file.empty() || file == "-" ? std::cin : (std::istream&)in; string l;
@@ -509,6 +556,9 @@ int main(int argc, char** argv) {
   printf("%s: %llu ticks, %.1f million clocks, %.0f s (%.2f MHz, %.1f ticks/s)%s\n", errors ? "FAILED" : "PASS", (unsigned long long)ticks_done, cycles / 1e6, s, cycles / 1e6 / s, ticks_done / s, errors ? (", " + std::to_string(errors) + " errors").c_str() : "");
 #if VM_TRACE
   if (wave) wave->close();
+#endif
+#ifdef BOARD
+  if (pinlog) fclose(pinlog);
 #endif
   top->final(); return errors ? 1 : 0;
 }

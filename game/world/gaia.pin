@@ -111,10 +111,18 @@ table WILDLIFE = {
 table FOLK = { T("minnows", "小鱼群"), T("big fish", "大鱼"), T("butterflies", "蝴蝶"), T("fireflies", "萤火虫"), T("birds", "鸟"), T("beetles", "甲虫"), T("bees", "蜜蜂"), T("little crabs", "小螃蟹") };
 table HOWMANY = { 24, 5, 6, 30, 8, 8, 8, 5 };
 table HUES = { C_CRAB_L, C_GOLD, C_ROSE, C_AZURE, C_LEAF, C_LILAC, C_BUTTER, C_SILVER };
+func spot(t) { return rr(ldc(t + 2) + 20, ldc(t + 3) - 20); }
 func settle(k, n) {                                           // n animals of species k come from elsewhere
   var t = WILDLIFE + k * 8;
-  LSX = rr(ldc(t + 2) + 20, ldc(t + 3) - 20); LSY = ldc(t + 4) + ldc(t + 5) >> 1; LSG = 0xFFFF;
+  LSX = spot(t); LSY = ldc(t + 4) + ldc(t + 5) >> 1; LSG = 0xFFFF;
   LSPAWN = n << 8 | (ldc(t + 6) & 15) << 4 | k;
+}
+table BREED = { 1, 2, 5 };                                    // big fish, butterflies, beetles
+func grow_old(k) {                                            // one of them has lived long enough: its place goes to a child with genes of its own
+  var t = WILDLIFE + k * 8, m = ldc(t + 6) & 15;
+  if (LPOP[k] < 4 || m == view || h_act == ACT_FISH) return;  // nobody dies while somebody looks
+  LQX = spot(t); LQY = ldc(t + 4); LQSEL = 0x100 << k | m << 4; wait(2);
+  if (LNIDX != -1) LKILL = LNIDX;
 }
 func census_line(i) {
   fmt(l_c + 2, FOLK[i], l_st, 0); fmt(l_c + 26, "%", l_st, LPOP[i]); bar_paper(l_c + 32, LPOP[i] * 16);
@@ -143,6 +151,7 @@ func gaia() {
     if (hour() != h) {
       h = hour(); grow();
       i = rndn(8); if (LPOP[i] < 3) settle(i, 3);             // where a species has died out, new ones move in
+      for (i = 0; i < 3; i++) grow_old(BREED[i]);
     }
     LCTL = night | (rain != 0) << 1 | 4;
     s = season();

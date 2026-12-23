@@ -14,6 +14,8 @@ func show_map(m) {                                           // loads what belon
   for (i = 0; i < 256; i++) HILLS[i] = WORLD[a + i];
   VID_BGMODE = ldc(t + 2); VID_BGA = ldc(t + 3); VID_BGB = ldc(t + 4); VID_BGC = ldc(t + 5);
   VID_MAP = m; view = m;
+  i = m == M_LAB; CAOX = i * 64; CAOY = i * 4; CACTL = i ? 0x32 : m == M_TANK ? 0x23 : 0;                         // critters in the lab, sand in the game
+  MATCOL[CM_WALL] = i ? C_SILVER | C_SILVER << 6 : C_STEEL | C_SLATE << 6;
 }
 // Lamps: map and x, y, radius | falloff << 8 | flicker << 12
 inline LAMP(m, x) = m << 12 | x;
@@ -34,7 +36,7 @@ func lamps() {                                               // light sources 1.
     while (n < 4 && next_piece()) if (f_k == F_LAMP || f_k == F_LIGHTS) { LIGHT[n].x = f_x * 8 + (f_s & 15) * 4; LIGHT[n].y = f_y * 8 + 4; LIGHT[n].ctl = on ? 0x8000 | 60 | 6 << 8 : 0; n++; }
   }
   while (n < 4) { LIGHT[n].ctl = 0; n++; }
-  if (view < M_GARDEN) bright = lamp ? 120 : 16;
+  if (view < M_GARDEN) bright = lamp ? 120 : 16; else if (view == M_DIE) bright = 170;
 }
 
 func heavens() {                                             // sun, moon and clouds
@@ -72,7 +74,7 @@ func camera(k) {                                             // follows him; k: 
   x = clamp(x, 0, w - 160); y = clamp(y, 0, hh - 96);
   if (abs(x - VID_CAMX) > 14) chase = 1;
   if (chase) { VID_CAMX = ease(VID_CAMX, x, k); if (VID_CAMX == x) chase = 0; }
-  VID_CAMY = ease(VID_CAMY, y, k + 1) & ~1;
+  if (ENT[E_HERO].contact & (EC_GROUND | EC_WATER | EC_LADDER) || !k || y > VID_CAMY + 16) VID_CAMY = ease(VID_CAMY >> 1, y >> 1, min(k, 2)) * 2;      // even: two pixels are one row
 }
 var chase;
 func fade(to) { while (PAL_FADE != to) { PAL_FADE = !(SYS_TERM & 1) ? to : PAL_FADE < to ? PAL_FADE + 16 : PAL_FADE - 16; wait(1); } }
@@ -98,6 +100,7 @@ func viewer() {
     if (shake) { shake--; if (!cam_free) VID_CAMX += shake & 1 ? 2 : -2; }
     if (flash) { flash = max(flash - 32, 0); PAL_FLASH = flash; }
     n++;
+    if (view == M_LAB) CACTL = n & 3 ? 0x30 : 0x32;
     if (!(n & 15)) { lamps(); heavens(); falling(); }
     wait(1);
   }

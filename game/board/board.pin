@@ -1,10 +1,11 @@
 // The board is a part of his world: four coloured lamps, four small ones, buttons and switches. The hardware animates the
 // lamps (rtl/io/led_engine.sv) and sorts what the fingers do (rtl/io/input_ctrl.sv); this thread decides what it means. Thread TH_BOARD.
 //   small lamps: heartbeat, hunger, tiredness, "something has happened"     coloured lamps: sky, mood, what he does, weather
-//   buttons while he lives on his own: pet, feed, lamp, call him; otherwise they are left, right, B, A
+//   buttons (BTN3 is the left one): left, right, B, A, or whatever a game wants; while he lives on his own: call him, lamp, feed, pet
 include "ui/title.pin";
 
 var joy, order, news;                                         // ticks that a stroke lasts; he shall come to the window; ticks that the fourth lamp calls
+var grip = 0x0154, stop;                                      // what the buttons are now; both middle ones were pressed: he wants to leave the game
 func rgb(i, m, a, b, br) { RGB[i].ca = a; RGB[i].cb = b; RGB[i].bright = br; RGB[i].mode = m; }
 table DAYGLOW = { C5(4, 8, 70), C5(6, 10, 80), C5(255, 110, 50), C5(110, 170, 255), C5(190, 225, 255), C5(150, 200, 255), C5(255, 130, 30), C5(90, 30, 140), C5(4, 8, 70) };      // the sky, every three hours
 table DOING = {                                               // activity, pattern and speed, two colours
@@ -38,32 +39,35 @@ func lights() {                                               // what they show,
 // ---------------------------------------------------------------- Crab Says: the four coloured lamps show a row, the buttons repeat it
 table SAYS = { C5(255, 40, 10), C5(40, 255, 30), C5(30, 60, 255), C5(255, 190, 20) };
 func key_lamp(i, on) { rgb(i, on ? RP_SOLID : RP_OFF, SAYS[i], 0, 255); if (view == h_map) ENT[E_ICON + 6 + i].shape = 12 << 8 | (on ? 10 : 5); }
-func says() {
-  var seed = SYS_RNG, n = 0, i, k, t, was, ok = 1;
+func says() {                                                 // while he answers, the lamps follow the fingers: even quick ones are never missed
+  var seed = SYS_RNG, n = 0, i, j, k, t, was, ok = 1;
   INP_BTNMAP = 0xFFFF; LED_MASTER = 160;
-  for (i = 0; i < 4; i++) { MLED[i].mode = MP_OFF; box(E_ICON + 6 + i, 56 + i * 13, 24, 12, 5, C_GLOW_R); ENT[E_ICON + 6 + i].gfx = i == 0 ? C_RED : i == 1 ? C_LEAF : i == 2 ? C_BLUE : C_GOLD; }
+  for (i = 0; i < 4; i++) { MLED[i].mode = MP_OFF; box(E_ICON + 6 + i, 95 - i * 13, 24, 12, 5, C_GLOW_R); ENT[E_ICON + 6 + i].gfx = i == 0 ? C_RED : i == 1 ? C_LEAF : i == 2 ? C_BLUE : C_GOLD; }
   for (i = 0; i < 8; i++) { key_lamp(i & 3, i < 4); wait(6); }
   while (ok) {
-    n++; wait(16);
-    for (i = 0; i < n; i++) { k = hash(seed, i) & 3; key_lamp(k, 1); wait(max(5, 16 - n)); key_lamp(k, 0); wait(5); }
-    was = INP_BTN & 15;
-    for (i = 0; i < n && ok; i++) {
-      for (t = 150; t > 0; t--) { k = INP_BTN & 15; if (k & ~was) break; was = k; wait(1); }
-      ok = (k & ~was) == 1 << (hash(seed, i) & 3); was = k;
-      if (ok) { k = hash(seed, i) & 3; key_lamp(k, 1); wait(5); key_lamp(k, 0); }
+    n++; wait(8); for (i = 0; i < 4; i++) key_lamp(i, 0);
+    for (i = 0; i < n; i++) { wait(i ? 5 : 8); k = hash(seed, i) & 3; key_lamp(k, 1); wait(max(5, 16 - n)); key_lamp(k, 0); }
+    was = INP_BTN & 15; t = 150; i = 0;
+    while (ok && i < n) {
+      k = INP_BTN & 15;
+      for (j = 0; j < 4; j++) if ((k ^ was) >> j & 1) key_lamp(j, k >> j & 1);
+      if (k & ~was) { ok = (k & ~was) == 1 << (hash(seed, i) & 3); i++; t = 150; }
+      t--; if (!t) ok = 0;
+      was = k; wait(1);
     }
   }
   for (i = 0; i < 4; i++) rgb(i, RP_BLINK | 100 << 8, C5(255, 0, 0), 0, 255);
   n--; wait(45); hide(E_ICON + 6, 4);
   if (n) { earn(n * 2); learn(-1, n); best[5] = max(best[5], n); cheer(n * 15); }
   note(T("Crab Says: % in a row", "螃蟹说：连对 % 个"), n);
+  while (INP_EVT) {}                                          // the answers are no orders
 }
 
-func to_save() {                                              // the two outer buttons for three seconds: the lamps count down
+func to_save() {                                              // the two outer buttons for three seconds (0.8 of them have gone by): the lamps count down
   var i, t;
-  for (t = 0; t < 90; t++) {
+  for (t = 0; t < 66; t++) {
     if ((INP_BTN & 9) != 9) return;
-    for (i = 0; i < 4; i++) rgb(i, i * 24 < 90 - t ? RP_SOLID : RP_OFF, 0xFFFF, 0, 200);
+    for (i = 0; i < 4; i++) rgb(i, i * 17 < 66 - t ? RP_SOLID : RP_OFF, 0xFFFF, 0, 200);
     wait(1);
   }
   save(NIGHTS);
@@ -83,14 +87,15 @@ func board() {
   var e, k, t, hands, left = 0;
   while (1) {
     hands = scene != SC_LIFE || manual;
-    INP_BTNMAP = hands ? 0x4510 : 0xFFFF;
+    INP_BTNMAP = hands ? grip : 0xFFFF;
     e = INP_EVT;
     while (e) {
       k = e & 0xFFF;
       switch (e >>> 12) {
         case EV_BTN: if (!hands) finger(k);
-        case EV_LONG: if (k == 2) theme = theme + 1 & 3;
-        case EV_COMBO: if (k == 6 && scene != SC_GAME) says(); else if (k == 9) to_save();
+        case EV_LONG: if (k == 2 && !hands) theme = theme + 1 & 3;
+        case EV_CLICK: if (scene == SC_LIFE && !ui_by && abs(INP_MX + VID_CAMX - p_x) < 12) finger(0);                         // the mouse strokes him
+        case EV_COMBO: if (k == 9) to_save(); else if (k == 6) if (scene == SC_GAME) stop = 1; else says();
         case EV_CONN: if (!k) left = SYS_UPTIME; else if (!want_title && scene == SC_LIFE && SYS_UPTIME - left > 60) note(T("Welcome back! % minutes went by in here.", "欢迎回来！这里又过了 % 分钟。"), (SYS_UPTIME - left) / 60);
       }
       e = INP_EVT;

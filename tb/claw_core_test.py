@@ -54,7 +54,7 @@ def straight(R, n, a, shared=0x40, base=0x10):
         elif k < .93 and d < 11: a.put(L(R.choice([0x4000, base, 0x1000]) + R.randrange(32)), E("STX", R.randrange(16))); d -= 1
         elif k < .94: a.put(A("LDE", R.randrange(16)))
         elif k < .95: a.put(A("STE", R.randrange(16))); d -= 2
-        elif k < .9525: a.put(E("ANDI", 1023), L(R.choice([0, 0x4000, 0x4400])), A("OR"), A("LDC"))
+        elif k < .9525: a.put(E("ANDI", 1023), L(R.choice([0, 0x4000, 0x4400, 0x6000, 0x6C00])), A("OR"), A("LDC"))      # 0x6...: spare bits of the picture memory
         elif k < .955: a.put(E("ANDI", 1023), E("ADDI", R.choice([-4096, -3072])), A("LDC"))      # reads the data RAM: 0x7000 is the same as 0xF000
         elif k < .96 and d < 11: a.put(A(R.choice(["TID", "NOW"]))); d += 1
         elif k < .97: a.put(A("LOCK"), A("NOP"), A("UNLK"))
@@ -140,7 +140,7 @@ def maths(seed):
 def language():
     """tb/pinch/lang.pin as compiled by tools/pinch.py"""
     c = Compiler(os.path.join(os.path.dirname(os.path.abspath(__file__)), "pinch"), 1); c.compile("lang.pin")
-    return c.code, 60, c.data
+    return c.code, 60, c.data, c.spare
 
 
 def run(job):
@@ -148,12 +148,14 @@ def run(job):
     assert len(code) <= 20480, name
     d = os.path.join(BASE, name); os.makedirs(os.path.join(d, "mem"), exist_ok=True)
     code = code + [0] * (16384 - len(code)); code += [i * 40503 & 0xFFFF for i in range(20480 - len(code))]; data = [(i * 40503) & 0xFFFF for i in range(4096)]; data[5] = data[8] = 0
-    if own: data = own[0]
+    spare = [(i * 27717 + 99) & (0xFFFF if i < 2048 else 0xFFF) for i in range(4096)]
+    if own: data, spare = own[0], own[1] + [0] * (4096 - len(own[1]))
     for b in range(5): open(f"{d}/mem/code_b{b}.mem", "w").write("\n".join("%05x" % w for w in code[b * 4096:b * 4096 + 4096]) + "\n")
     open(f"{d}/mem/data.mem", "w").write("\n".join("%04x" % w for w in data) + "\n")
+    open(f"{d}/mem/spare.mem", "w").write("\n".join("%04x" % w for w in spare) + "\n")
     out = subprocess.run([EXE, f"+ticks={ticks}"], cwd=d, capture_output=True, text=True, timeout=300).stdout
     got = [(int(x), int(y)) for x, y in re.findall(r"^DBG (\d+) (\d+)$", out, re.M)]
-    m = Machine(code, data); m.run_until_idle()
+    m = Machine(code, data, spare); m.run_until_idle()
     for _ in range(ticks): m.tick()
     if "FAIL" in out or "CLAW" in out or "END" not in out: return name, 0, out[-400:]
     if got != m.dbg:

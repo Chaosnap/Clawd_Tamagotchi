@@ -3,7 +3,6 @@
 //
 // One multiplier, 24 clocks per colour: light level, luma, saturation or theme, fade and flash.
 // CUR holds the colours just computed, SENT what the terminal has been told.
-`default_nettype none
 module palette_engine
   import clawd_pkg::*;
   import regs_pkg::*;
@@ -267,4 +266,3 @@ module palette_engine
     pal_dirty <= far(cur_q[23:16], sent_q[23:16]) || far(cur_q[15:8], sent_q[15:8]) || far(cur_q[7:0], sent_q[7:0]);
   end
 endmodule
-`default_nettype wire

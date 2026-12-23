@@ -5,7 +5,7 @@ One call of `round()` is one turn of the barrel (32 clocks). Reads and writes ha
 slot order, and SPAWN / KILL requests are applied in the same slot as in the RTL, so
 programs that share memory between threads behave the same (RND excepted).
 
-    m = Machine(code, data); m.run_until_idle(); m.tick(); print(m.dbg)
+    m = Machine(code, data, spare); m.run_until_idle(); m.tick(); print(m.dbg)
 """
 import os
 import sys
@@ -42,8 +42,9 @@ class Thread:
 
 
 class Machine:
-    def __init__(self, code, data=()):
+    def __init__(self, code, data=(), spare=()):
         self.code = list(code) + [0] * (32768 - len(code))
+        self.spare = list(spare) + [0] * (4096 - len(spare))
         self.mem = [v & M16 for v in data] + [0] * (65536 - len(data))
         self.th = [Thread(i) for i in range(32)]
         self.th[0].st = RUNNING
@@ -190,7 +191,7 @@ class Machine:
                 t.pc, ret = a, False
             elif op == "LDC":
                 a = pop() & 0x7FFF
-                push(self.read(a - isa.LDC_DATA) if a >= isa.LDC_DATA else self.code[a])
+                push(self.read(a - isa.LDC_DATA) if a >= isa.LDC_DATA else self.spare[a - isa.LDC_SPARE] if a >= isa.LDC_SPARE else self.code[a])
             elif op == "LDE":
                 push(self.read(0x1000 + (pop() & 63) * 16 + (aux & 15)))
             elif op == "STE":

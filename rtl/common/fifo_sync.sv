@@ -1,7 +1,6 @@
 // Synchronous FIFO with first-word fall-through. D must be a power of two.
 // `count` includes the word waiting at the output. Writes to a full FIFO and
 // reads from an empty one are ignored.
-`default_nettype none
 module fifo_sync #(
   parameter int W     = 8,
   parameter int D     = 2048,
@@ -57,4 +56,3 @@ module fifo_sync #(
     end
   end
 endmodule
-`default_nettype wire

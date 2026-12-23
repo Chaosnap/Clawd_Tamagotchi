@@ -32,6 +32,11 @@ module BUFG (input wire I, output wire O);
   assign O = I;
 endmodule
 
+module IOBUF (inout wire IO, input wire I, input wire T, output wire O);
+  assign IO = T ? 1'bz : I;
+  assign O  = IO;
+endmodule
+
 // Like the real cell, the first three clocks after configuration are lost.
 module STARTUPE2 #(
   parameter PROG_USR = "FALSE"

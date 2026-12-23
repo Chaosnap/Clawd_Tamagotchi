@@ -72,7 +72,9 @@ def run(seed):
 
 if __name__ == "__main__":
     os.makedirs(MEM, exist_ok=True)
-    for b in range(4): open(f"{MEM}/gfx_b{b}.mem", "w").write("\n".join("%08x" % v for v in GFX[4096 * b:4096 * (b + 1)]) + "\n")
+    nib = [hash((i, 7)) >> 5 & 15 for i in range(14336)]                          # spare bits of the picture memory: words across the banks
+    for b in range(4): open(f"{MEM}/gfx_b{b}.mem", "w").write("\n".join("%x%08x" % (n, v) for n, v in zip(nib[4096 * b:], GFX[4096 * b:4096 * (b + 1)])) + "\n")
+    open(f"{MEM}/spare.mem", "w").write("\n".join("%04x" % sum(nib[4096 * b + i] << 4 * b for b in range(4) if 4096 * b + i < 14336) for i in range(4096)) + "\n")
     open(f"{MEM}/vidtab.mem", "w").write("\n".join("%04x" % v for v in SUBPAL + HILLS + [0] * 256) + "\n"); open(f"{MEM}/world_b0.mem", "w").write("0\n" * 4096)
     with ProcessPoolExecutor(8) as ex: res = list(ex.map(run, range(16)))
     bad = [r[0] for r in res if r[0]]

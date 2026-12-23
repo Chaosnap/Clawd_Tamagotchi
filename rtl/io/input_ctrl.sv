@@ -1,6 +1,5 @@
 // Input controller: buttons with gestures, slide switches, keyboard and mouse become
 // one virtual pad and one stream of events. HARDWARE.md section 15.
-`default_nettype none
 module input_ctrl
   import clawd_pkg::*;
   import regs_pkg::*;
@@ -257,7 +256,7 @@ module input_ctrl
     if (bus.we && bus.addr == A_INP_BTNMAP)  btnmap  <= bus.wdata;
     if (bus.we && bus.addr == A_INP_KEYHOLD) keyhold <= bus.wdata[5:0];
     if (rst) begin
-      btnmap  <= 16'h4510;
+      btnmap  <= 16'h0154;
       keyhold <= 6'd5;
       r_hit   <= 1'b0;
     end
@@ -265,4 +264,3 @@ module input_ctrl
 
   wire unused_in = &{1'b0, kbd_ext};
 endmodule
-`default_nettype wire

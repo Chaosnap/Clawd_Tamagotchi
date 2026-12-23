@@ -3,7 +3,6 @@
 //
 // Every generator (backdrop, blitter, plots of the engines) produces pix_t; one pipeline clips the pixels,
 // fetches graphics and sub-palette and writes them. All of it writes light level 3, the lighting pass lowers it.
-`default_nettype none
 module compositor
   import clawd_pkg::*;
   import regs_pkg::*;
@@ -40,7 +39,9 @@ module compositor
   input  logic [12:0]       bb_addr,   // row*160 + column
   output logic [15:0]       bb_data,   // {top, bottom}, 2 clocks after bb_addr
   output logic signed [8:0] scroll_dx, // columns, valid from the end of a frame
-  output logic signed [6:0] scroll_dy  // cell rows
+  output logic signed [6:0] scroll_dy, // cell rows
+  input  logic [11:0]       x_addr,    // spare bits of the picture memory, for the scripts, see compositor_gfx
+  output logic [15:0]       x_data     // 3 clocks after x_addr
 );
   // ==================================================================== registers
   logic               v_hit, l_hit, s_hit, h_hit;
@@ -484,8 +485,7 @@ module compositor
   logic [5:0]  w_col;
   logic [3:0]  idle_n;
   logic        feeding;
-  logic [31:0] gfx_unused;
-  rom_banked #(.W(32), .KWORDS(GFX_K), .AW(14), .INIT("gfx")) u_gfx (.clk, .a_addr(p0.row), .a_rdata(gfx_q), .b_addr(14'd0), .b_rdata(gfx_unused));
+  compositor_gfx #(.KWORDS(GFX_K)) u_gfx (.clk, .addr(p0.row), .data(gfx_q), .x_addr, .x_data);
   assign feeding = back_pix.valid || blit_pix.valid || plot.valid || plot1.valid || p0.valid;
   assign quiet   = !feeding && idle_n == 4'd0;
   assign tab_ba  = back_busy && mode == 3'(BG_SKY) ? {2'b10, hill_a} : {1'b0, pal[4], v4};
@@ -554,7 +554,6 @@ module compositor
                                               .raddr(bb_ra), .rdata(bb_data[15:8]));
   ram_sdp #(.W(8), .D(8192), .LAT(2)) u_odd  (.clk, .we(l_we || (w_en && w_odd)), .waddr(l_we ? l_wa : w_addr), .wdata(l_we ? l_wd[7:0] : {2'b11, w_col}),
                                               .raddr(bb_ra), .rdata(bb_data[7:0]));
-  wire unused_c = &{1'b0, rng, gfx_unused, tab_b[15:6], mul_p[22:15], actl[15:12], actl[4:0], ast[15:4], contact[15:1], e_x[4:0], e_y[4:0], gfx[15:14], ddx[11:9], ddy[11:8], ddy[0],
+  wire unused_c = &{1'b0, rng, tab_b[15:6], mul_p[22:15], actl[15:12], actl[4:0], ast[15:4], contact[15:1], e_x[4:0], e_y[4:0], gfx[15:14], ddx[11:9], ddy[11:8], ddy[0],
                     opaque0[5], opaque0[6], attr[15:12]};
 endmodule
-`default_nettype wire

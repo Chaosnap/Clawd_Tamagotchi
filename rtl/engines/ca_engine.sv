@@ -3,7 +3,6 @@
 //
 // Generations, brush commands and single-cell reads all use the same pipeline:
 //   1 address   2 (RAM)   3 collect the four cells   4 reactions or brush   5 gravity   6 sliding   7 write
-`default_nettype none
 module ca_engine
   import clawd_pkg::*;
   import regs_pkg::*;
@@ -431,7 +430,7 @@ module ca_engine
   logic        lucky;
   logic [2:0]  alive;
   logic        anywall;
-  logic [3:0]  flipped [0:3];
+  logic [1:0]  swap;
   always_comb begin                         // step 1
     case (rng[1:0])
       2'd0:    {ia, ib} = {2'd0, 2'd1};
@@ -446,17 +445,19 @@ module ca_engine
     alive   = '0;
     anywall = 1'b0;
     for (int i = 0; i < 4; i++) begin
-      alive      = alive + 3'(s4[i] != E && s4[i] != WALL);
-      anywall    = anywall || s4[i] == WALL;
-      flipped[i] = s4[i] == E ? rmat[3:0] : E;
+      alive   = alive + 3'(s4[i] != E && s4[i] != WALL);
+      anywall = anywall || s4[i] == WALL;
     end
+    swap = (s4[0] == E) == (s4[1] == E) ? 2'd2 : 2'd1;
     for (int i = 0; i < 4; i++) n4[i] = s4[i];
     if (pass == P_CMD) begin
       for (int i = 0; i < 4; i++)           // offset 0: cell i lies in bank i
         if (m4[i] && cmd.op != OP_READ && (!cmd.only || s4[i] == E) && (cmd.prob == 8'hFF || dice(rng, 2'(i)) < cmd.prob)) n4[i] = cmd.mat;
     end else if (rule) begin
-      if (!anywall && alive != 3'd2)
-        for (int i = 0; i < 4; i++) n4[i] = alive == 3'd3 ? flipped[3 - i] : flipped[i];
+      if (!anywall && alive == 3'd2)                       // two cells: they change places with the two gaps
+        for (int i = 0; i < 4; i++) n4[i] = s4[2'(i) ^ swap];
+      else if (!anywall && alive == (oy ? 3'd1 : 3'd3))    // half a turn
+        for (int i = 0; i < 4; i++) n4[i] = s4[3 - i];
     end else if (lucky && ab[11]) begin
       n4[ia] = ab[10:7];
       n4[ib] = ab[6:3];
@@ -580,4 +581,3 @@ module ca_engine
   end
   wire unused_a = &{1'b0, mc_q[15:12], tick_cnt[15:3], tick_cnt[1:0], tex[15:1], rng[31:17], cmd.y, cmd.h};
 endmodule
-`default_nettype wire

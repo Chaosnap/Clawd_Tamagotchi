@@ -64,20 +64,20 @@ func act_toy() {
 }
 
 // ---------------------------------------------------------------- the studio
-const SW_ = 38;                                               // columns of his terminal
+const SW_ = 30, SH_ = 5;                                      // columns and rows of his terminal, inside of A_TERMWIN
 table SESSION = {
-  "\sF> make the moon a bit bigger", "\sE● Edit(world/sky.pin)", "   + sprite(E_MOON, A_MOON, x, y)", "✻ Percolating… (12s · ↓ 3.1k)", "\sE● Bash(make world)", "   1024 tests passed",
-  "\sF> now teach the snail to hurry", "\sE● Read(npc/moss.pin)", "   she is hurrying already", "\sF> add snacks", "\sE● Edit(kitchen.pin)", "   - if (hungry)", "   + while (1)",
-  "✻ Reticulating… (8s · ↓ 1.2k)", "\sE● Bash(git commit -m \"snacks\")", "   1 file changed, 40 snacks", "\sF> why is the sun a palette", "✻ Pondering… (31s · ↓ 0.4k)", "   It always has been.", "\sF> ok",
+  "\sF> make the moon a bit bigger", "\sE● Edit(world/sky.pin)", "   + moon.flags |= EF_X2", "✻ Percolating… (12s · ↓ 3.1k)", "\sE● Bash(make world)", "   1024 tests passed",
+  "\sF> teach the snail to hurry", "\sE● Read(npc/moss.pin)", "   she is hurrying already", "\sF> add snacks", "\sE● Edit(kitchen.pin)", "   - if (hungry)", "   + while (1)",
+  "✻ Reticulating… (8s · ↓ 1.2k)", "\sE● Bash(git commit -m snacks)", "   1 file changed, 40 snacks", "\sF> why is the sun a palette", "✻ Pondering… (31s · ↓ 0.4k)", "   It always has been.", "\sF> ok",
 };
 func act_code() {
   var i, k = rndn(5) * 4, c, n = manual ? 6 : 14, row = 0;
   h_left = 0;
   prop(1, A_TERMWIN, 20, 24);
-  fill(TX_EXTRA, SW_ * 4, ST_CODE << 12 | ' ');
-  if (view == h_map && !ui_by) window(W_EXTRA, 80, 9, SW_, 4, TX_EXTRA);
+  fill(TX_EXTRA, SW_ * SH_, ST_CODE << 12 | ' ');
   for (i = 0; i < n; i++) {
-    if (row == 4) { for (c = 0; c < SW_ * 3; c++) TEXT[TX_EXTRA + c] = TEXT[TX_EXTRA + SW_ + c]; fill(TX_EXTRA + SW_ * 3, SW_, ST_CODE << 12 | ' '); row = 3; }
+    if (view == h_map && !ui_by) window(W_EXTRA, p_x + 5, 20, SW_, SH_, TX_EXTRA);
+    if (row == SH_) { row--; for (c = 0; c < SW_ * row; c++) TEXT[TX_EXTRA + c] = TEXT[TX_EXTRA + SW_ + c]; fill(TX_EXTRA + SW_ * row, SW_, ST_CODE << 12 | ' '); }
     hurry = 0; flow(TX_EXTRA + SW_ * row + 1, SESSION[(k + i) % len(SESSION)], ST_CODE, 0, 0); row++;
     clip(CL_TYPE, 3);
     if (!rndn(9)) { h_emote = EM_SWEAT + 1; h_et = 40; clip(CL_THINK, 1); }
@@ -123,13 +123,13 @@ func act_rack() {
   var i, c, n;
   h_left = 1; h_gy = 1; feel(EYE_ZERO, EM_DOTS); cheer(20);
   if (!manual) { wait(120); return; }
-  ui_take(); panel(56, 12, 96, 46);
-  window(W_PAGE, 60, 7, 88, 21, TX_BOX);
-  fill(TX_BOX, 88 * 21, 0);
+  ui_take(); panel(56, 12, 96, 34);
+  window(W_PAGE, 60, 7, 88, 15, TX_BOX);
+  fill(TX_BOX, 88 * 15, 0);
   puts(TX_BOX, T("The machine under this world, live", "这个世界底下的机器，实时"), ST_KEY);
   do {
     for (i = 0; i < 7; i++) {
-      c = TX_BOX + 88 * (3 + i * 2) ; n = gauge(i);
+      c = TX_BOX + 88 * (2 + i * 2); n = gauge(i);
       fill(c, 88, 0);
       puts(c, GAUGES[i], ST_TEXT); num(c + 26, n, ST_KEY << 12);
       bar_paper(c + 34, i == 0 ? n * 31 : i == 1 ? n * 2 : i == 2 ? n * 3 : i == 3 ? n * 33 : i == 4 ? n * 5 : i == 5 ? n : min(n, 1000));

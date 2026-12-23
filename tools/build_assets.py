@@ -37,10 +37,11 @@ def load(kind):
     return {n: importlib.import_module(f"{kind}.{n}") for n in names}
 
 
-def pack(sets, bins, what, private=(), start=(), full=None):
+def pack(sets, bins, what, private=(), start=(), full=None, tries=40):
     """Distributes colour sets over `bins` sub-palettes of 15 colours. Returns the palettes (lists) and a dict set -> number.
     A private palette starts with colours that only its owner uses (scripts change them); the rest of it is open to all.
-    start: palettes that exist already; they keep their order and may grow. full: how many colours each of them may have in the end."""
+    start: palettes that exist already; they keep their order and may grow. full: how many colours each of them may have in the end.
+    tries: how often the search starts anew before it gives up."""
     todo = {frozenset(s) for s in sets if s}
     big = max((len(s) for s in todo), default=0)
     if big > 15:
@@ -62,7 +63,7 @@ def pack(sets, bins, what, private=(), start=(), full=None):
         place = None
     if place is None:                                         # simulated annealing: cost = colours that do not fit
         best = None
-        for seed in range(-2 if old else 0, 40):              # the last solution is a good start when only a few drawings have changed
+        for seed in range(-2 if old else 0, tries):              # the last solution is a good start when only a few drawings have changed
             rnd = random.Random(seed)
             members, where = [[] for _ in range(bins)], []
             for m in top:
@@ -169,9 +170,9 @@ class Build:
         of its own that begin with those of the sets; the script loads them when the map is entered."""
         key = lambda c: tuple(tuple(r) for r in c.px)
         sets = [frozenset(s.canvas.colours()) for s in self.sets]
-        for bins in range(1, 17):
+        for bins in range((len(frozenset().union(*sets)) + 14) // 15, 17):
             try:
-                self.setpals, where = pack(sets, bins, "sets")
+                self.setpals, where = pack(sets, bins, "sets", tries=3)
                 break
             except ArtError:
                 continue
@@ -359,8 +360,10 @@ class Build:
             with open(os.path.join(mem, name), "w") as f:
                 f.write("\n".join(f"{v:0{width}x}" for v in values) + "\n")
         gfx = self.gfx + [0] * (GFX_ROWS - len(self.gfx))
-        for i in range(0, GFX_ROWS, 4096):
-            put(f"gfx_b{i // 4096}.mem", gfx[i:i + 4096], 8)
+        for i in range(0, GFX_ROWS, 4096):                   # 36 bits per word: the first digit belongs to tools/pinch.py, leave it as it is
+            name = f"gfx_b{i // 4096}.mem"
+            old = open(os.path.join(mem, name)).read().split() if os.path.exists(os.path.join(mem, name)) else []
+            put(name, [(int(o[:-8] or "0", 16) if o else 0) << 32 | v for o, v in zip(old + [""] * GFX_ROWS, gfx[i:i + 4096])], 9)
         world = self.mem + [0] * (WORLD_WORDS - len(self.mem))
         for i in range(0, WORLD_WORDS, 4096):
             put(f"world_b{i // 4096}.mem", world[i:i + 4096], 4)

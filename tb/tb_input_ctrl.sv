@@ -47,7 +47,7 @@ module tb_input_ctrl;
   initial begin
     repeat (4) @(posedge clk); @(negedge clk) rst = 0; wait_ms(12);
     expect_reg(A_INP_SW, 16'h06, "switches after reset"); noevt();                       // taken over silently
-    expect_reg(A_INP_BTNMAP, 16'h4510, "BTNMAP"); expect_reg(A_INP_KEYHOLD, 5, "KEYHOLD");
+    expect_reg(A_INP_BTNMAP, 16'h0154, "BTNMAP"); expect_reg(A_INP_KEYHOLD, 5, "KEYHOLD");
     // terminal comes: event; pad follows keys
     present = 1; repeat (4) @(posedge clk); evt(EV_CONN, 1); noevt();
     for (int i = 0; i < 15; i++) begin
@@ -68,7 +68,7 @@ module tb_input_ctrl;
     do_tick(); expect_reg(A_INP_PAD, 0, "PAD after a tap is over"); evt(EV_KEY, "z"); noevt();
     // buttons: bounce free, mapped to the pad, short press event
     for (int b = 0; b < 4; b++) begin
-      bounce(b, 1); do_tick(); expect_reg(A_INP_BTN, 16'(1 << b), "BTN"); expect_reg(A_INP_PAD, 16'(1 << (16'h4510 >> (4 * b) & 15)), "button on the pad"); noevt();
+      bounce(b, 1); do_tick(); expect_reg(A_INP_BTN, 16'(1 << b), "BTN"); expect_reg(A_INP_PAD, 16'(1 << (16'h0154 >> (4 * b) & 15)), "button on the pad"); noevt();
       bounce(b, 0); do_tick(); expect_reg(A_INP_BTN, 0, "BTN"); evt(EV_BTN, b); noevt(); wait_ms(320);
     end
     wr(A_INP_BTNMAP, 16'hF75F); bounce(0, 1); do_tick(); expect_reg(A_INP_PAD, 0, "unmapped button"); bounce(1, 1); do_tick(); expect_reg(A_INP_PAD, 32, "remapped button");

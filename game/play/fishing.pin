@@ -7,6 +7,7 @@ table JUNK = { IT_BOOT, IT_SHELL, IT_WIRE, IT_SHARD, IT_BOOT, IT_WOOD };
 func dot(e, x, y, h) { ENT[e].attr = LAYER_MAIN << 9 | M_RIVER; ENT[e].gfx = C_FOG; ENT[e].shape = 1 << 8 | h; at(e, x, y); ENT[e].flags = EF_ACTIVE | EF_RECT; }
 func cord(x, y, d) {                                          // float at (x, y), hook d under the water
   var i, a = pxi(ENT[E_ITEM].x) + 15, b = pxi(ENT[E_ITEM].y) - 11;
+  VID_CAMX = ease(VID_CAMX, 138, 3);                          // far enough to see where the line goes
   at(F_FLOAT, x, y + 3); at(F_HOOK, x + 1, 92 + d); dot(F_CORD, x, 86 + d, d - 2);
   for (i = 0; i < 4; i++) dot(F_DOTS + i, a + ((x - a) * (i * 2 + 1) >> 3), b + ((y - b) * (i * 2 + 1) >> 3) + (i * (3 - i) << 1), 1);
 }
@@ -18,7 +19,7 @@ func meter(s, v) {                                            // 0..255
 func act_fish() {
   var x, d = 14, i, t = 0, k, kind = -1, gene, size, pull = 0, tens = 60;
   h_left = 0; act_body(A_CLAWD_SIT, 0); h_item = A_ROD + 1; arms(ARM_OUT, ARM_UP);
-  x = 196 + timing(T("Cast! (A)", "甩竿！(空格)")) * 34 + rndn(20);                 // the big ones live far out
+  cam_free = 1; x = 196 + timing(T("Cast! (A)", "甩竿！(空格)")) * 34 + rndn(20);                 // the big ones live far out
   h_iframe = 1; arms(ARM_OUT, ARM_LONG); wait(2);
   sprite(F_FLOAT, A_FLOAT, x, 0, LAYER_MAIN << 9 | M_RIVER); sprite(F_HOOK, A_HOOK, x, 0, LAYER_MAIN << 9 | M_RIVER);
   for (i = 0; i <= 16; i++) { cord(x - (16 - i) * 4, 88 - (sin8(i * 8) >> 2), 3); wait(1); }

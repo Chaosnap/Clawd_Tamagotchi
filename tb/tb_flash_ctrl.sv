@@ -67,6 +67,12 @@ module tb_flash_ctrl;
     // a command while busy is refused, the running one goes on
     wr(A_FCMD, 1); repeat (50) @(posedge clk); wr(A_FCMD, 1); rd(A_FSTAT, v); if (v[1:0] != 2'b11) bad("second command accepted");
     do rd(A_FSTAT, v); while (v[0]);
+    // RESET in the middle of an erase: the engine is not ready before the flash is
+    wr(A_FPAGE, 16'd512); arm(); wr(A_FCMD, 2);
+    wait (fl.wip); repeat (100) @(posedge clk); @(negedge clk) rst = 1; repeat (127) @(negedge clk); rst = 0;
+    do rd(A_FSTAT, v); while (v[0]);
+    if (fl.wip || v[1]) bad("ready after a reset although the flash was busy");
+    run(4); rd(A_FID_HI, v); if (v != 16'h20BA) bad("id after the reset");
     // a dead flash ends in an error after 5 s (time runs 1000 times faster here)
     msper = 80; stuck = 1; arm(); run(2, 1); stuck = 0;
     if (fl.errors != 0) errors += fl.errors;

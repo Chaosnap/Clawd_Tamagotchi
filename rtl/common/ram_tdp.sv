@@ -1,7 +1,6 @@
 // True dual-port block RAM, both ports read and write, one clock, latency 2.
 // Each port returns the old word when it writes. If both ports write the same
 // address in one clock the result is undefined; users must avoid it.
-`default_nettype none
 `include "mem_path.svh"
 module ram_tdp #(
   parameter int W    = 16,
@@ -44,4 +43,3 @@ module ram_tdp #(
     b_rdata <= b_q;
   end
 endmodule
-`default_nettype wire

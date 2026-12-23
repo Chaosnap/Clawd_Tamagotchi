@@ -1,6 +1,5 @@
 // Debouncer for the board's buttons and switches: a synchroniser, then a new level
 // must be seen in five 1 ms samples in a row before it counts.
-`default_nettype none
 module input_ctrl_debounce #(
   parameter int N = 8
 ) (
@@ -39,4 +38,3 @@ module input_ctrl_debounce #(
     end
   end
 endmodule
-`default_nettype wire

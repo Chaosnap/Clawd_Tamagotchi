@@ -28,17 +28,19 @@ def sinks(u, l, calm):
     return u in D and l in D and D[u] > D[l] and (calm or FIRE not in (u, l))
 
 
-def block(c, out, rng, rule, born):
+def block(c, out, rng, rule, odd):
     """new contents of a 2 x 2 block"""
     def bit(n):
         return rng >> n & 1
     c = list(c)
     if rule:
-        n = sum(m not in (E, WALL) for m in c)
-        if WALL in c or n == 2:
+        n = sum(m != E for m in c)
+        if WALL in c:
             return c
-        c = [born if m == E else E for m in c]
-        return c[::-1] if n == 3 else c
+        if n == 2:
+            k = 2 if (c[0] == E) == (c[1] == E) else 1
+            return [c[i ^ k] for i in range(4)]
+        return c[::-1] if n == (1 if odd else 3) else c
     i, j = ((0, 1), (2, 3), (0, 2), (1, 3))[rng & 3]
     q = RULES.get((c[i], c[j]))
     if q and (rng >> 2) & ((1 << q[2]) - 1) == 0 and not (ACID in (c[i], c[j]) and (out[i] or out[j])):
@@ -70,7 +72,7 @@ class Sand:
         self.g = [[E] * W for _ in range(H)]
         self.phase = self.count = self.val = 0
 
-    def generation(self, rng, rule, born, sel):
+    def generation(self, rng, rule, sel):
         oy = self.phase & 1
         ox = oy if rule else (self.phase ^ self.phase >> 1) & 1
         g = self.g
@@ -79,7 +81,7 @@ class Sand:
                 p = [(x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)]
                 out = [not (0 <= a < W and 0 <= b < H) for a, b in p]
                 c = [WALL if o else g[b][a] for o, (a, b) in zip(out, p)]
-                for o, (a, b), m in zip(out, p, block(c, out, rng, rule, born)):
+                for o, (a, b), m in zip(out, p, block(c, out, rng, rule, oy)):
                     if not o:
                         g[b][a] = m
         self.phase = self.phase + 1 & 3

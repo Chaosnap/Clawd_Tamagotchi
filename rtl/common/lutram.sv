@@ -1,5 +1,4 @@
 // Distributed RAM: synchronous write, combinational read.
-`default_nettype none
 `include "mem_path.svh"
 module lutram #(
   parameter int W    = 8,
@@ -26,4 +25,3 @@ module lutram #(
   always_ff @(posedge clk) if (we) mem[waddr] <= wdata;
   assign rdata = mem[raddr];
 endmodule
-`default_nettype wire

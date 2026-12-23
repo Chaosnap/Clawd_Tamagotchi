@@ -1,11 +1,10 @@
 // CLAWD.OS - board top level for the Digilent Arty A7-35T.
 // Port names follow the official Arty-A7-35-Master.xdc.
-`default_nettype none
 module clawd_top #(
   parameter int CLK_MHZ     = 80,    // system clock, a multiple of 10 from 60 to 120
-  parameter int CODE_K   = 20,
-  parameter int GFX_K    = 14,
-  parameter int WORLD_K  = 12,
+  parameter int CODE_K      = 20,
+  parameter int GFX_K       = 14,
+  parameter int WORLD_K     = 12,
   parameter int N_PART      = 512,
   parameter int N_LIFE      = 384,
   parameter int BAUD_DEF    = 6      // 2 Mbaud, see uart_phy
@@ -40,25 +39,25 @@ module clawd_top #(
   );
   BUFG u_bufg (.I(clk_mmcm), .O(clk));
 
-  // Asserted at once, released synchronously
-  logic       rst_req_n, rst;
+  // Until the clock is stable everything stands still; released synchronously
+  logic rst;
   (* ASYNC_REG = "TRUE" *) logic [3:0] rst_sr;
-  assign rst_req_n = locked && ck_rst;
-  always_ff @(posedge clk or negedge rst_req_n) begin
-    if (!rst_req_n) rst_sr <= 4'hF;
-    else            rst_sr <= {rst_sr[2:0], 1'b0};
+  always_ff @(posedge clk or negedge locked) begin
+    if (!locked) rst_sr <= 4'hF;
+    else         rst_sr <= {rst_sr[2:0], 1'b0};
   end
-  always_ff @(posedge clk) rst <= rst_sr[3];
+  logic key_rst;
+  reset_button u_key (.clk, .key_n(ck_rst), .rst(key_rst));
+  always_ff @(posedge clk) rst <= rst_sr[3] || key_rst;
 
   // ---------------------------------------------- 1 kHz and 30 Hz time pulses
-  localparam int MS_DIV = CLK_MHZ * 1000;
   logic [16:0] ms_cnt;
   logic [9:0]  tick_acc;             // 30 ticks per 1000 ms, without drift
   logic        ms, tick;
   always_ff @(posedge clk) begin
     ms   <= 1'b0;
     tick <= 1'b0;
-    if (ms_cnt == 17'(MS_DIV - 1)) begin
+    if (ms_cnt == 17'(CLK_MHZ * 1000 - 1)) begin
       ms_cnt <= '0;
       ms     <= 1'b1;
       if (tick_acc >= 10'd970) begin
@@ -83,7 +82,7 @@ module clawd_top #(
 
   // -------------------------------------------------------------------- machine
   logic [3:0]  rgb_r, rgb_g, rgb_b;
-  logic        spi_cs_n, spi_sck, spi_mosi;
+  logic        spi_cs_n, spi_sck, spi_mosi, spi_miso;
   logic        core_idle, core_settled, dbg_valid;
   logic [4:0]  dbg_tid;
   logic [15:0] dbg_data;
@@ -95,7 +94,7 @@ module clawd_top #(
   ) u_core (
     .clk, .rst, .tick, .ms, .rx_valid, .rx_data, .tx_data, .tx_valid, .tx_ready, .tx_low, .baud,
     .btn, .sw, .led, .rgb_r, .rgb_g, .rgb_b,
-    .spi_cs_n, .spi_sck, .spi_mosi, .spi_miso(qspi_dq[1]),
+    .spi_cs_n, .spi_sck, .spi_mosi, .spi_miso,
     .settled(core_settled), .idle(core_idle), .dbg_valid, .dbg_tid, .dbg_data);
 
   assign {led3_r, led2_r, led1_r, led0_r} = rgb_r;
@@ -105,11 +104,13 @@ module clawd_top #(
   // ----------------------------------------------------------------- save flash
   // The configuration flash shares its clock pin with the FPGA's configuration
   // logic; user logic reaches it only through STARTUPE2.
-  assign qspi_cs    = spi_cs_n;
-  assign qspi_dq[0] = spi_mosi;
-  assign qspi_dq[1] = 1'bz;
-  assign qspi_dq[2] = 1'b1;          // WP#
-  assign qspi_dq[3] = 1'b1;          // HOLD#
+  assign qspi_cs = spi_cs_n;
+  /* verilator lint_off PINCONNECTEMPTY */
+  IOBUF u_dq0 (.IO(qspi_dq[0]), .I(spi_mosi), .O(), .T(1'b0));
+  IOBUF u_dq1 (.IO(qspi_dq[1]), .I(1'b0), .O(spi_miso), .T(1'b1));
+  IOBUF u_dq2 (.IO(qspi_dq[2]), .I(1'b1), .O(), .T(1'b0));          // WP#
+  IOBUF u_dq3 (.IO(qspi_dq[3]), .I(1'b1), .O(), .T(1'b0));          // HOLD#
+  /* verilator lint_on PINCONNECTEMPTY */
 
   STARTUPE2 #(.PROG_USR("FALSE")) u_startup (
     /* verilator lint_off PINCONNECTEMPTY */
@@ -118,4 +119,3 @@ module clawd_top #(
     .CLK(1'b0), .GSR(1'b0), .GTS(1'b0), .KEYCLEARB(1'b1), .PACK(1'b0),
     .USRCCLKO(spi_sck), .USRCCLKTS(1'b0), .USRDONEO(1'b1), .USRDONETS(1'b1));
 endmodule
-`default_nettype wire

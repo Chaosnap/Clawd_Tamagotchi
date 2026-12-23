@@ -56,7 +56,7 @@ func runner() {
   do {
     r_col = 0; r_run = 40; r_gap = 0; r_next = 26; r_beam = 0; r_v = 66; r_dash = 0; r_dead = 0; g_score = 0; t = 0; far = 0;
     for (i = 0; i < 30; i++) lay();
-    enter(M_TRACK, 44, 80); SYS_GRAV = 12; VID_CAMX = 0; VID_CAMY = 0; h_left = 0;
+    enter(M_TRACK, 44, 80); SYS_GRAV = 12; grip = 0x4532; VID_CAMX = 0; VID_CAMY = 0; h_left = 0;
     strip(T("Up: jump, hold it to jump higher     Down: duck, or fall faster     X: stop", "上：跳，按住跳得更高     下：蹲下，空中快落     X：停"));
     while (!r_dead) {
       wait(1); t++;

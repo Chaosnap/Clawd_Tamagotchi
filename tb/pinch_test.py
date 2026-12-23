@@ -15,7 +15,7 @@ def program(path, lang=1, compact=True):
 
 
 def run(c, ticks=60, fill=0):
-    m = Machine(c.code, [fill] * c.data_words + c.data[c.data_words:])      # constants lie behind the variables
+    m = Machine(c.code, [fill] * c.data_words + c.data[c.data_words:], c.spare)      # constants lie behind the variables
     m.run_until_idle()
     for _ in range(ticks):
         m.tick()
@@ -130,6 +130,31 @@ def main():
             if got != want or len(c2.pairs) < 3:
                 bad += 1
                 print("FAIL packed text", lang, len(c2.pairs), got, want)
+        # text that does not fit into the data memory lies in the spare bits of the picture memory, the rest in the code memory
+        lines = [f"line number {i:03d} of many" for i in range(420)]
+        extra = "".join(f'dbg(crc("{x}")); ' for x in lines)
+        crc = "func crc(s) { var v = 0, w; do { w = ldc(s); s++; v = v * 3 + w; } while (lo(w) && hi(w)); return v; } "
+        src = PACKED.replace("\\\\", "\\").replace("func main() {", crc + "var big[3990]; func main() { big[now()] = 1; " + extra)
+        open(p, "w").write(src)
+        c2 = program(p, 0)
+        got = [v for _, v in run(c2, 40).dbg]
+        home = [sum(lo <= a < lo + 0x1000 for a in c2.str_pc.values()) for lo in (isa.LDC_DATA, isa.LDC_SPARE)] + [sum(a < isa.LDC_SPARE for a in c2.str_pc.values())]
+        want = []
+        for x in lines:
+            v = 0
+            for w in c2.strings[x]:
+                v = v * 3 + w & 0xFFFF
+            want.append(v)
+        for s in ("the cat and the hat and the bat and the rat", "then @ the @ the @ other\n", "the thin thing", "\x14the · the · the · thud…", "", "the"):
+            want += [c2.glyphs.get(ch, ord(ch)) for ch in s] + [0]
+        c2.write(os.path.join(d, "mem"), d)
+        nib = [[int(x, 16) for x in open(os.path.join(d, "mem", f"gfx_b{b}.mem")).read().split()] for b in range(4)]
+        if [sum((nib[b][i] >> 32) << 4 * b for b in range(4)) for i in range(isa.SPARE_WORDS)] != c2.spare:
+            bad += 1
+            print("FAIL spare bits in the picture files")
+        if got != want or min(home) < 3 or len(set(want[:420])) < 350:
+            bad += 1
+            print("FAIL text in three memories", home, got[:12], len(got), len(want))
     if not bad:
         print(f"PASS {checks} language checks, {len(ERRORS)} error messages, stack {depth} of {c.max_ds}, calls {calls} of {c.max_rs}, {c.report()}")
     return bad

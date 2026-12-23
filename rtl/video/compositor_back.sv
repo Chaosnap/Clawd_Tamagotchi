@@ -1,6 +1,5 @@
 // Backdrop generator: flat colour, sky with two rows of hills, wallpaper, cave rock or circuit board.
 // Works column by column, two clocks per pixel. HARDWARE.md section 12, Backdrop.
-`default_nettype none
 module compositor_back
   import clawd_pkg::*;
   import regs_pkg::*;
@@ -221,4 +220,3 @@ module compositor_back
   assign b_m = b_d < 13'sd0 ? 9'd0 : b_d > 13'sd511 ? 9'd511 : b_d[8:0];
   wire unused_b = &{1'b0, d_p[3:0], lift[3:0], cell_w[15:14], bgc[14:12], wx[12:4]};
 endmodule
-`default_nettype wire

@@ -3,7 +3,6 @@
 //
 // `go` first works out the six windows for this row (48 clocks), then a pipeline handles one
 // column per clock. Afterwards the encoder looks at the result through rd_col.
-`default_nettype none
 module term_engine_row
   import clawd_pkg::*;
   import regs_pkg::*;
@@ -245,4 +244,3 @@ module term_engine_row
 
   wire unused_tr = &{1'b0, xs[8], prod[15:11]};
 endmodule
-`default_nettype wire

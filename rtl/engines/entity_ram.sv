@@ -1,6 +1,5 @@
 // Entity table: 64 entities x 16 words. Port A: script bus. Port B: entity
 // engine and compositor (they never run at the same time).
-`default_nettype none
 module entity_ram
   import clawd_pkg::*;
   import regs_pkg::*;
@@ -29,4 +28,3 @@ module entity_ram
     rdata <= re2 ? q : 16'h0;
   end
 endmodule
-`default_nettype wire

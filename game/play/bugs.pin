@@ -38,7 +38,7 @@ func bugs() {
   var i, e, d, y, net, left, next, dizzy, safe;
   do {
     b_life = 5; b_build = 0; left = 0; next = 0; net = 0; dizzy = 0; safe = 0;
-    enter(M_ARENA, 60, 80); VID_CAMX = 0; VID_CAMY = 0;
+    enter(M_ARENA, 60, 80); grip = 0x0124; VID_CAMX = 0; VID_CAMY = 0;
     strip(T("Up: jump     Down: through the board     Space: net     X: stop", "上：跳     下：穿过平台     空格：挥网     X：停"));
     while (b_life > 0 && !enough()) {
       wait(1);

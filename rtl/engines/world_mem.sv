@@ -1,7 +1,6 @@
 // Tile RAM of the whole world and the map descriptor table.
 // Port A belongs to the script bus, port B is shared by NCLI readers with
 // fixed priority (lower index first). Data return 3 clocks after the grant.
-`default_nettype none
 module world_mem
   import clawd_pkg::*;
   import regs_pkg::*;
@@ -105,4 +104,3 @@ module world_mem
   end
   assign rdata = (w_re3 ? w_q : 16'h0) | m_q3;
 endmodule
-`default_nettype wire

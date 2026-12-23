@@ -4,7 +4,6 @@
 // NOISE needs four lattice values k -> ((k ^ k<<5) * 0x9E3B) folded to 8 bits. HASH needs two
 // chained multiplications. Corner (1,0) runs three clocks behind corner (0,0), so that HASH
 // can use the first multiplier and then the second one.
-`default_nettype none
 module claw_core_noise
   import isa_pkg::*;
 (
@@ -118,4 +117,3 @@ module claw_core_noise
     hash <= hd[16];
   end
 endmodule
-`default_nettype wire

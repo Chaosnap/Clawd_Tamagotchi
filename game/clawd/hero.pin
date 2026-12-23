@@ -4,10 +4,10 @@ include "clawd/clips.pin";
 // ---------------------------------------------------------------- the ways between the maps
 inline AT(m, x) = m << 10 | x;                                // the first six pairs lie side by side: he just walks through
 table DOORS = {
-  AT(M_ROOM, 6), AT(M_STUDIO, 144),    AT(M_ROOM, 154), AT(M_KITCHEN, 16),    AT(M_STUDIO, 6), AT(M_LAB, 144),     AT(M_STUDIO, 154), AT(M_ROOM, 16),
-  AT(M_LAB, 154), AT(M_STUDIO, 16),    AT(M_KITCHEN, 6), AT(M_ROOM, 144),     AT(M_KITCHEN, 153), AT(M_GARDEN, 76), AT(M_GARDEN, 443), AT(M_FOREST, 14),
-  AT(M_FOREST, 5), AT(M_GARDEN, 434),  AT(M_FOREST, 763), AT(M_RIVER, 14),    AT(M_RIVER, 5), AT(M_FOREST, 754),   AT(M_SHOP, 6), AT(M_FOREST, 216),
-  AT(M_BEACH, 5), AT(M_RIVER, 146),    AT(M_DIE, 8), AT(M_LAB, 34),
+  AT(M_ROOM, 7), AT(M_STUDIO, 144),    AT(M_ROOM, 153), AT(M_KITCHEN, 16),    AT(M_STUDIO, 7), AT(M_LAB, 144),     AT(M_STUDIO, 153), AT(M_ROOM, 16),        // 7 pixels
+  AT(M_LAB, 153), AT(M_STUDIO, 16),    AT(M_KITCHEN, 7), AT(M_ROOM, 144),     AT(M_KITCHEN, 153), AT(M_GARDEN, 76), AT(M_GARDEN, 441), AT(M_FOREST, 14),     // from the
+  AT(M_FOREST, 7), AT(M_GARDEN, 434),  AT(M_FOREST, 761), AT(M_RIVER, 14),    AT(M_RIVER, 7), AT(M_FOREST, 754),   AT(M_SHOP, 7), AT(M_FOREST, 216),        // edge he
+  AT(M_BEACH, 7), AT(M_RIVER, 146),    AT(M_DIE, 8), AT(M_LAB, 34),                                                                                         // can go
   AT(M_GARDEN, 72), AT(M_KITCHEN, 143), AT(M_FOREST, 216), AT(M_SHOP, 16),    AT(M_LAB, 28), AT(M_DIE, 26),        AT(M_RIVER, 158), AT(M_BEACH, 16),
 };
 const OPEN_DOORS = 28;                                        // from here on he has to want to go in
@@ -132,7 +132,7 @@ func do_act(a, x) {
 }
 func tidy() {                                                 // also after an interruption
   var i;
-  done_with(); hide(E_GUEST, 1); shut(W_EXTRA); ATTR[1].ctl = 0; asleep = 0; warp = 0; music = 0; h_act = 0;
+  done_with(); hide(E_GUEST, 1); shut(W_EXTRA); cam_free = 0; ATTR[1].ctl = 0; asleep = 0; warp = 0; music = 0; h_act = 0;
   for (i = 0; i < NPCS; i++) npc[i].busy = 0;
 }
 var music;                                                    // he plays: whoever hears it dances
@@ -148,9 +148,18 @@ func find_near() {
   if (h_map == M_FOREST) { i = thing_at(x); if (i >= 0) { near = ACT_GATHER; near_x = thing_x(i); best = 5; } else if (near == ACT_GATHER) near = 0; }
   if (h_map < M_SHOP && !near) for (i = x - 12 >> 3; i < x + 12 >> 3 && !near; i++) for (d = 6; d < 11; d++) { best = piece_at(i, d); if (best >= 0) { furn_i = best; near = ACT_FURN; near_x = x; } best = 9; }
   for (i = 0; i < NPCS; i++) if (npc[i].map == h_map && ENT[E_NPC + i].flags & EF_ACTIVE) { d = abs(pxi(ENT[E_NPC + i].x) - x) + (ENT[E_NPC + i].y < px(40) ? 7 : -4); if (d < best) { best = d; near = 64 + i; near_x = pxi(ENT[E_NPC + i].x); } }
+  if (ENT[E_HERO].contact & EC_WATER) near = 0;               // crabs can walk under water, but they do not fish there
 }
+func meet(i) {                                                // talks to neighbour i, after a step aside: both want to be seen
+  var x = pxi(ENT[E_NPC + i].x), d = p_x < x ? -19 : 19;
+  h_act = ACT_TALK; npc[i].busy = 1;
+  if (x + d < 14 || x + d > lo(MAPTAB[h_map].dim) * 8 - 14) d = -d;
+  if (ENT[E_NPC + i].y > px(40)) walk_to(x + d); else stand();
+  h_left = x < p_x; talk(i); tidy();
+}
+func puff(n) { burst(P_STEP, ENT[E_HERO].contact & EC_WATER ? FX_BUBBLE : FX_DUST, p_x, p_y - 1, n); }
 func drive() {
-  var pad = INP_PAD, hit = INP_PADP, to = 0, i, c = ENT[E_HERO].contact & EC_GROUND;
+  var pad = INP_PAD, hit = INP_PADP, to = 0, i, c = ENT[E_HERO].contact & (EC_GROUND | EC_WATER);
   if (ui_by) { stand(); hint_s = 0; ENT[E_MARK].flags = 0; relax(); wait(1); return; }
   if (pad & PB_LEFT) { to = -1; h_left = 1; }
   if (pad & PB_RIGHT) { to = 1; h_left = 0; }
@@ -159,7 +168,7 @@ func drive() {
   ENT[E_HERO].vx += clamp(to - ENT[E_HERO].vx, -9, 9);
   h_bend = pad & PB_DOWN && c ? -3 : 0;
   if (pad | hit) { h_eyes = EYE_OPEN; quiet = 0; } else { quiet++; if (quiet > 260) { quiet = 0; ENT[E_MARK].flags = 0; small(); relax(); } }
-  if (held > 24 && c && !(held & 3)) burst(P_STEP, FX_DUST, p_x, 79, 1);
+  if (held > 24 && c && !(held & 3)) puff(1);
   find_near();
   hint_s = near >= 64 ? ACTS[ACT_TALK * 4 + 1] : near == ACT_PLOT ? plot_hint((near_x - 152) / 16) : near ? ACTS[near * 4 + 1] : 0;
   if (near && !ENT[E_MARK].flags) sprite(E_MARK, A_MARK, near_x, 0, LAYER_FRONT << 9 | h_map);
@@ -167,15 +176,16 @@ func drive() {
   if (hit & (PB_A | PB_UP)) {
     if (near) {
       ENT[E_MARK].flags = 0; hint_s = 0;
-      if (near >= 64) { h_act = ACT_TALK; stand(); h_left = near_x < p_x; talk(near - 64); tidy(); } else { if (abs(near_x - p_x) > 3) walk_to(near_x); do_act(near, near_x); }
+      if (near >= 64) meet(near - 64); else { if (abs(near_x - p_x) > 3) walk_to(near_x); do_act(near, near_x); }
       return;
     }
-    if (c) { ENT[E_HERO].vy = -104; burst(P_STEP, FX_DUST, p_x, 79, 5); }
+    if (c) { ENT[E_HERO].vy = -104; puff(5); }
   }
   if (INP_PADR & (PB_A | PB_UP) && ENT[E_HERO].vy < -44) ENT[E_HERO].vy = -44;
+  if (pad & (PB_A | PB_UP) && ENT[E_HERO].vy > 10 && (w_back == A_BACK_JETS + 1 || w_back == A_BACK_WINGS + 1)) { ENT[E_HERO].vy = 10; burst(P_STEP, FX_DUST, p_x, p_y - 4, 1); }     // they are not just for show
   if (hit & PB_X) { stand(); trick(); relax(); }
   if (hit & PB_MENU) { menu(); return; }
-  for (i = 0; i < OPEN_DOORS; i += 2) if (DOORS[i] >>> 10 == h_map && (h_left ? to < 0 && p_x <= mx(DOORS[i]) && mx(DOORS[i]) < 80 : to > 0 && p_x >= mx(DOORS[i]) && mx(DOORS[i]) >= 80)) { ENT[E_MARK].flags = 0; through(i); return; }
+  for (i = 0; i < OPEN_DOORS; i += 2) if (DOORS[i] >>> 10 == h_map && (h_left ? to < 0 && p_x <= mx(DOORS[i]) + 2 && mx(DOORS[i]) < 80 : to > 0 && p_x + 2 >= mx(DOORS[i]) && mx(DOORS[i]) >= 80)) { ENT[E_MARK].flags = 0; through(i); return; }
   wait(1);
 }
 var quiet;
@@ -207,6 +217,7 @@ func urge(a, m) {                                             // how much he fee
 func live() {
   var i, v, best = 30, s = -1;
   quiet = 0;
+  if (ENT[E_HERO].contact & EC_WATER) walk_to(90);            // somebody left him in the river
   if (!rndn(3)) { small(); relax(); }
   wait(rr(15, 50));
   for (i = 0; i < len(SPOTS); i += 2) { v = urge(SPOTS[i + 1], SPOTS[i] >>> 10); if (v > best) { best = v; s = i; } }
@@ -217,8 +228,7 @@ func live() {
   if (go_to(SPOTS[s] >>> 10, mx(SPOTS[s]))) do_act(h_last[0], mx(SPOTS[s]));
   h_act = 0;
   for (i = 0; i < NPCS; i++) if (npc[i].map == h_map && !today(i) && ENT[E_NPC + i].flags & EF_ACTIVE && !rndn(2)) {   // a neighbour is here
-    walk_to(pxi(ENT[E_NPC + i].x) + (p_x < pxi(ENT[E_NPC + i].x) ? -18 : 18));
-    h_left = pxi(ENT[E_NPC + i].x) < p_x; h_act = ACT_TALK; talk(i); tidy();
+    meet(i);
     break;
   }
 }

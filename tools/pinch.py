@@ -827,14 +827,18 @@ class Compiler:
         if self.packed:
             self.pack(list(text.values()))
         self.strings = {s: self.words(t) for s, t in text.items()}
-        for s, ws in [(None, self.pairs)] + list(self.strings.items()):
+        self.spare, spare = [0] * isa.SPARE_WORDS, 0            # text goes to the data memory, the spare bits of the picture memory, the code memory
+        for s, ws in sorted([(None, self.pairs)] + list(self.strings.items()), key=lambda x: (x[0] is not None, -len(x[1]))):
             if addr + len(ws) <= DATA_WORDS:
                 self.str_pc[s] = isa.LDC_DATA + addr
                 addr += len(ws)
+            elif spare + len(ws) <= isa.SPARE_WORDS:
+                self.str_pc[s] = isa.LDC_SPARE + spare
+                spare += len(ws)
             else:
                 self.str_pc[s] = pc
                 pc += len(ws)
-        self.total, self.data_used = pc, addr
+        self.total, self.data_used, self.spare_used = pc, addr, spare
         self.link(order)
         return self
 
@@ -998,7 +1002,7 @@ class Compiler:
             for n in seen:
                 for g in self.uses(self.sym[n])["writes"]:
                     writers.setdefault(g, set()).add(e)
-        self.shared = {g for g, w in writers.items() if len(w) > 1 or entries[next(iter(w))] > 1 or not times[next(iter(w))]}
+        self.contested = {g for g, w in writers.items() if len(w) > 1 or entries[next(iter(w))] > 1 or not times[next(iter(w))]}
         self.entries = entries
         # functions that may sleep
         self.sleeps = {n for n in fns if self.uses(self.sym[n])["waits"]}
@@ -1131,6 +1135,8 @@ class Compiler:
             a = self.str_pc[s]
             if a >= isa.LDC_DATA:
                 self.data[a - isa.LDC_DATA:a - isa.LDC_DATA + len(ws)] = ws
+            elif a >= isa.LDC_SPARE:
+                self.spare[a - isa.LDC_SPARE:a - isa.LDC_SPARE + len(ws)] = ws
             else:
                 code[a:a + len(ws)] = ws
         self.code = code
@@ -1161,6 +1167,13 @@ class Compiler:
         for b in range((self.code_words + 4095) // 4096):
             put(f"code_b{b}.mem", code[b * 4096:b * 4096 + 4096], 5)
         put("data.mem", self.data, 4)
+        # The picture memory has 36 bits per word and pictures use 32: the first digit of every line belongs to the compiler. Word a of the
+        # spare memory is spread over line a of the four banks.
+        for b in range(4):
+            name = f"gfx_b{b}.mem"
+            src = next((p for p in (os.path.join(memdir, name), os.path.join(ROOT, "mem", name)) if os.path.exists(p)), None)
+            pics = [int(x[-8:], 16) for x in open(src).read().split()] if src else [0] * (4096 if b < 3 else 2048)
+            put(name, [(self.spare[i] >> 4 * b & 15 if i < isa.SPARE_WORDS else 0) << 32 | v for i, v in enumerate(pics)], 9)
         cp = [0x20] * CP_CODES
         for ch, c in self.glyphs.items():
             cp[c - 128] = ord(ch)
@@ -1186,7 +1199,7 @@ class Compiler:
     def report(self):
         st = sum(len(w) for s, w in self.strings.items()) + len(self.pairs)
         tb = sum(len(self.sym[n]["items"]) for n in self.tables)
-        return (f"code {self.total} of {self.code_words} words, data {self.data_used} of {DATA_WORDS}: {self.code_end - self.where['__start']} instructions "
+        return (f"code {self.total} of {self.code_words} words, data {self.data_used} of {DATA_WORDS}, spare {self.spare_used} of {isa.SPARE_WORDS}: {self.code_end - self.where['__start']} instructions "
                 f"({sum(self.funcs[n].size for n in self.shared)} in {len(self.shared)} shared pieces), {tb} tables, {st} text ({len(self.pairs)} pairs), {self.data_words} variables (saved {self.save_words} of {SAVE_WORDS}), locals {self.max_tls} of {isa.TLS_WORDS}, "
                 f"stack {self.max_ds} of {isa.STACK_DEPTH}, calls {self.max_rs} of {isa.RSTACK_DEPTH}, "
                 f"{len(self.glyphs)} special characters")
@@ -1451,7 +1464,7 @@ class Function:
             self.store(dst, d, self.place_of(dst, d))
             return
         # read - modify - write: other threads must not come between
-        lock = d.get("at") is None and dst.a in self.comp.shared and not self.locks
+        lock = d.get("at") is None and dst.a in self.comp.contested and not self.locks
         keep, simple = self.nslot, self.const(src) is not None or self.is_plain(src)
         tmp = None
         if not simple:

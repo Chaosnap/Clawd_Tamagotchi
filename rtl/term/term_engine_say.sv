@@ -1,6 +1,5 @@
 // Sends one of the fixed texts below and fills in the numbers: a printf for escape sequences.
 // The operands must stay as they are while `busy` is high.
-`default_nettype none
 module term_engine_say
   import clawd_pkg::*;
 (
@@ -26,7 +25,8 @@ module term_engine_say
   localparam logic [7:0] DR  = 8'h94, DG = 8'h95, DB = 8'h96;            // red, green, blue: decimal
   localparam logic [7:0] HR  = 8'hA4, HG = 8'hA5, HB = 8'hA6;            // ... two hex digits
 
-  localparam X_INIT   = {E, "[?1049h", E, "[r", E, "[0m", E, "[2J", E, "[?25l", E, "[?7l", E, "[?1003h", E, "[?1006h",
+  // The first ESC \ ends whatever a RESET may have cut off in the middle.
+  localparam X_INIT   = {E, 8'h5C, E, "[?1049h", E, "[r", E, "[0m", E, "[2J", E, "[?25l", E, "[?7l", E, "[?1003h", E, "[?1006h",
                          E, "[?1004h", E, "[?2048h", E, "[=11;1u", E, "[?u", E, "]2;CLAWD.OS", E, 8'h5C, END};
   localparam X_DETACH = {E, "[0m", E, "[=0;1u", E, "[?2048l", E, "[?1004l", E, "[?1006l", E, "[?1003l", E, "[?7h",
                          E, "[?25h", E, "]104", E, 8'h5C, E, "[?1049l", END};
@@ -188,4 +188,3 @@ module term_engine_say
     end
   end
 endmodule
-`default_nettype wire

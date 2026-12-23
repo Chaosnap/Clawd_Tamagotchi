@@ -1,7 +1,6 @@
 // Lighting pass: eight light units evaluate their falloff in parallel, one terminal cell (two pixels) per clock.
 // Each unit follows r^2 - dx^2 - dy^2 along the row by adding differences, without multipliers.
 // HARDWARE.md section 12, Lighting.
-`default_nettype none
 module compositor_light
   import clawd_pkg::*;
 (
@@ -210,4 +209,3 @@ module compositor_light
   assign busy = state != S_IDLE || |live || we;
   wire unused_l = &{1'b0, reg_q[15:12], flame[15:8], tick_cnt[2:0], q4[15:14], q4[7:6], m_p[25:VB], mt.base, mt.h, cam_y[0]};
 endmodule
-`default_nettype wire

@@ -1,0 +1,77 @@
+// Particle Sandbox: the glass tank is a cellular automaton, 160 x 96 cells that all follow the same few laws, in hardware (rtl/engines/ca_engine.sv).
+// 小克 hangs on a balloon over it and pours. The experiments ask for things that he cannot pour: they have to grow, boil or burn.
+include "play/circuit.pin";
+
+inline LOOSE(m) = 0x5010 | m;                                 // falls in crumbs, only where there is room
+inline DENSE(m) = 0xFF10 | m;
+table POUR = {                                                // name, material and how it comes, radius
+  T("sand", "沙子"), LOOSE(CM_SAND), 4,      T("water", "水"), LOOSE(CM_WATER), 4,     T("seeds", "种子"), 0x0A10 | CM_SEED, 4,     T("lava", "岩浆"), LOOSE(CM_LAVA), 3,
+  T("fire", "火"), LOOSE(CM_FIRE), 3,        T("oil", "油"), LOOSE(CM_OIL), 4,         T("powder", "火药"), LOOSE(CM_POWDER), 4,    T("acid", "酸液"), LOOSE(CM_ACID), 3,
+  T("ice", "冰块"), DENSE(CM_ICE), 3,        T("wood", "木头"), DENSE(CM_WOOD), 2,     T("stone", "石头"), DENSE(CM_WALL), 2,       T("a spring", "泉眼"), DENSE(CM_SPRING), 1,
+  T("a rubber", "橡皮"), 0xFF00, 5,
+};
+const POURS = 13;
+table LABS = {                                                // what is counted, how much of it is wanted, what the strip says
+  CM_PLANT, 700, T("Let moss grow: seeds like water.", "种出苔藓：种子喜欢水。"),
+  CM_STEAM, 120, T("Make steam: lava meets water.", "制造蒸汽：让岩浆碰到水。"),
+  CM_FIRE, 260, T("Light a big fire: powder first, then a spark.", "点一把大火：先倒火药，再点火。"),
+  CM_SMOKE, 300, T("Make thick smoke: burn wood and oil.", "弄出浓烟：烧木头和油。"),
+};
+persist var labs;                                             // experiments that worked
+
+func act_tank() {
+  var m = 0, i, n = 0, k, goal, x, y, pad, rule = 0, mouse = 0, down = 0, shown = -1, pause = 0;
+  if (!manual) {                                              // on his own he feeds what lives in the small tank
+    clip(CL_STARE, 1); arms(ARM_OUT, ARM_LONG); m = POUR[rndn(10) * 3 + 1] & 15; pane(60, 40, 24, 22, 0x4000);         // (a little less of the old)
+    for (i = 0; i < 5; i++) { CAX = 63 + rndn(18); CAY = 43 + rndn(16); CAW = 2; CAMAT = 0x8010 | m; CACMD = 4; h_gy = -(i & 1); wait(14); }
+    feel(EYE_HAPPY, EM_SPARK); clip(CL_STARE, 2); learn(-1, 2); cheer(50);
+    return;
+  }
+  enter(M_TANK, 80, 40); VID_CAMX = 0; VID_CAMY = 0; grip = 0x0174;
+  CACMD = 3; pane(4, 4, 152, 88, 0xFF00 | CM_WALL); pane(6, 6, 148, 84, 0xFF00);
+  strip(T("Space: pour     C or wheel: something else     Tab: other laws of nature     X: enough", "空格：倒     C 或滚轮：换材料     Tab：换一套自然法则     X：不玩了"));
+  ENT[E_HERO].flags = EF_ACTIVE | EF_PHYS; act_body(A_CLAWD_DANGLE, 0); arms(ARM_OUT, ARM_UP); h_item = A_BALLOON + 1; h_gy = 1;
+  while (!enough()) {
+    wait(1); n++;
+    pad = INP_PADP;
+    if (pad & PB_X || INP_MB & 0x400) m = (m + 1) % POURS;
+    if (INP_MB & 0x200) m = (m + POURS - 1) % POURS;
+    if (INP_MB & 1 && INP_MY < 7) m = clamp((INP_MX - 14) / 10, 0, POURS - 1);
+    if (pad & PB_MENU) { rule ^= 1; CACTL = rule ? 0x32 : 0x23; }
+    if (m != shown) {                                         // the row of colours at the upper edge
+      shown = m; h_iframe = m % 3;
+      for (i = 0; i < POURS; i++) box(E_UI + i, 15 + i * 10, 0, 8, i == m ? 9 : 4, GRAINS[POUR[i * 3 + 1] & 15] & 63);
+      fill(TX_HUD + 14, 26, ST_HUD << 12 | ' '); puts(puts(TX_HUD + 14, T("He pours ", "正在倒 "), ST_DIM), POUR[m * 3], ST_GOOD);
+    }
+    // he flies
+    if (INP_MB & 0x100) mouse = 1; if (INP_PAD & 15) mouse = 0;
+    x = clamp(pxi(ENT[E_HERO].x), 11, 148); y = clamp(pxi(ENT[E_HERO].y), 6, 78);
+    if (x != pxi(ENT[E_HERO].x) || y != pxi(ENT[E_HERO].y)) at(E_HERO, x, y);
+    if (mouse) {
+      i = clamp(INP_MX, 11, 148) - x; if (i) h_left = i < 0;
+      ENT[E_HERO].vx = clamp(i * 10, -240, 240); ENT[E_HERO].vy = clamp((clamp(INP_MY - 5, 6, 78) - y) * 10, -220, 220);
+    } else { steer(70); i = INP_PAD; ENT[E_HERO].vy += clamp((i >> 3 & 1) * 70 - (i >> 2 & 1) * 70 - ENT[E_HERO].vy, -14, 14); }
+    h_sway = min(abs(ENT[E_HERO].vx) >> 4, 5); h_frame = n >> 3 & 1;
+    // the glass is repaired all the time, because acid eats it; then he pours
+    i = n & 1; k = n >> 1 & 1; pane(4 + (i & k) * 150, 4 + (k & ~i) * 86, i ? 2 : 152, i ? 88 : 2, 0xFF00 | CM_WALL);
+    CAX = x; CAY = y + 5; CAW = POUR[m * 3 + 2]; CAMAT = POUR[m * 3 + 1];
+    if (INP_PAD & PB_A || INP_MB & 1 && INP_MY > 8) CACMD = 4;
+    // the experiment
+    k = (labs & 3) * 3; goal = LABS[k + 1] * min(1 + (labs >> 2), 3); CACSEL = LABS[k];
+    if (pause) { pause--; if (!pause) fill(TX_HUD + 40, 120, ST_HUD << 12 | ' '); }
+    else if (!rule) {
+      if (!(n & 7)) {
+        i = fmt(TX_HUD + 40, T("Experiment %: ", "第 % 个实验："), ST_DIM, labs + 1); i = puts(i, LABS[k + 2], ST_HUD); fill(i, 24, ST_HUD << 12 | ' ');
+        i = fmt(i + 2, "% / ", ST_GOOD, CACOUNT); num(i, goal, ST_GOOD << 12);
+      }
+      if (CACOUNT >= goal && n > 60) {
+        labs++; g_coins += 8 + min(labs, 12); pause = 60; feel(EYE_STAR, EM_STAR); burst(P_GAME, FX_CONFETTI, 80, 30, 60); flash = 60;
+        fill(TX_HUD + 40, 120, ST_HUD << 12 | ' '); fmt(TX_HUD + 40, T("Experiment % worked!", "第 % 个实验成功了！"), ST_GOOD, labs);
+        if (labs == 4) get(IT_POTION, 1);
+      }
+    }
+  }
+  leave(); aquarium();
+  if (g_coins) { earn(g_coins); learn(SKILL_MAKE, g_coins >> 1); note(T("% coins from the laboratory.", "实验室奖励 % 枚硬币。"), g_coins); }
+  cheer(80);
+}

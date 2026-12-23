@@ -41,6 +41,13 @@ If this text and a generated table disagree, the generated table wins.
 
 Steps 1-3 and step 4 never overlap, so the compositor always sees a consistent world.
 
+### Start and restart
+
+The FPGA is ready about 0.4 s after power-on. `rst` is active while the clock generator has not locked, and for 127 clocks after the red RESET button was used (`reset_button`).
+
+The line of the RESET button is also the DTR line of the USB serial port as long as jumper JP2 is in. A terminal program pulls it low when it opens the port, and some hold it low for the whole session.
+So the line itself is not a reset: the world restarts only when the line goes high again after 0.05 to 1.7 seconds. A press of the button is that long. Opening a terminal, or closing one after a while, is not, so the world goes on.
+
 ## 2. RTL rules (apply to every module)
 
 * SystemVerilog, synthesizable by Vivado 2024.1 and accepted by Verilator 5 and Icarus 13.
@@ -48,7 +55,7 @@ Steps 1-3 and step 4 never overlap, so the compositor always sees a consistent w
   Not allowed: interfaces, classes, streaming operators, `inside`, latches, hierarchical references,
   unpacked struct ports, delays, tristates, gated or derived clocks, `initial` in logic other than
   memory initialisation and register power-up values.
-* Every file starts with `` `default_nettype none `` and ends with `` `default_nettype wire ``.
+* No `` `default_nettype none ``: Vivado then wants `input wire logic` for every port. `sim/lint.sh` treats undeclared names as errors instead.
 * **Never change a port list.** The skeletons in `rtl/` define them. If a port is really wrong, say so
   in the final report instead of editing it.
 * Memories only through `rtl/common/` (`ram_sdp`, `ram_tdp`, `lutram`, `ram_banked`, `rom_banked`,
@@ -136,7 +143,8 @@ ports so that an instruction can pop two and refill TOS), return stack (16 x 15)
   `noise8`, `SIN_TABLE`) are the reference; RTL must match bit for bit.
 * Code: `rom_banked` "code", 18 bits wide, `CODE_K` x 1024 words, two read ports
   (instruction fetch, `LDC`). Conditional jumps stay in the same 16K words (they keep bit 14 of the pc), so the compiler never lays a function across that border.
-  `LDC` from 0x7000..0x7FFF reads data RAM word a - 0x7000 instead, so the compiler puts tables and strings wherever there is room.
+  `LDC` from 0x7000..0x7FFF reads data RAM word a - 0x7000 instead, and `LDC` from 0x6000..0x67FF the spare bits of the picture memory
+  (`x_addr`, answer on `x_data` 3 clocks later, section 12), so the compiler puts tables and strings wherever there is room.
 * Data space: addresses below 0x1000 are the data RAM inside the core (4096 x 16, initialised from
   `data.mem`). All others go out on `bus`; `bus_rdata` is valid **4 cycles** after the cycle in which
   `bus.re` is high (3 in the module plus the OR register). `LDE`/`STE` access `0x1000 + e*16 + aux[3:0]`
@@ -333,8 +341,9 @@ Reference model: `tb/ref/sand.py`.
    so nothing squeezes through the corner of two walls. If nothing moved, the two cells of the lower row change places when both are mobile and the denser one is a liquid,
    otherwise those of the upper row when the lighter one is a gas: liquids level out, smoke spreads under a ceiling.
 
-**Rule 1, Critters.** A cell is alive if it is not EMPTY and not WALL. Blocks containing WALL do not change. Live count 2: unchanged. Otherwise every cell flips;
-a block whose original count was 3 is also rotated by 180°. A newborn cell gets the material in `CAMAT[3:0]`. Only the two offsets (0,0) and (1,1) alternate.
+**Rule 1, Critters.** A world without gravity in which nothing is lost: a reversible automaton (Margolus' "Critters", written so that empty space stays empty). Blocks containing WALL do not change.
+Two cells in a block change places with the two gaps (up and down if they lie side by side, else left and right). A block with three cells makes half a turn at offset (0,0), one with a single cell at offset (1,1).
+Everything else stays. Only these two offsets alternate. Cells keep their material; small groups fly straight on ("gliders") and bounce off the walls.
 
 **Commands** (CACMD) go into a queue 16 deep together with the parameters that were set at that moment; `CASTAT.b0` stays high while any is waiting or running, `b1` = queue full (further commands are lost).
 What was queued before a `start` runs before its generations. Random fill uses the probability in `CAMAT[15:8]` (255 = always). The round brush covers `dx²+dy² <= r²`, r = `CAW[4:0]`.
@@ -366,6 +375,10 @@ layer registers, then runs these passes; a pass whose layer bit is off is skippe
 Budget: 200 000 clocks, 2.5 ms (longest frame among 192 random ones: 136 599 clocks; a normal scene takes about half). Reference model: `tb/ref/compose.py`, which also draws previews of assets.
 The work is shared by `compositor` (registers, passes, entity and tile lists, pixel pipeline), `compositor_blit` (tiles, sprites, rectangles, pose), `compositor_back` (backdrops) and `compositor_light` (light units).
 Every pass writes light level 3; the lighting pass lowers it.
+
+**Picture memory** (`compositor_gfx`, parameter `GFX_K`: 14 to 16 times 1024 words). A word holds eight pixels of 4 bits, the leftmost in the top bits. It consists of four banks of 4096 words, the last one may be smaller.
+Block RAM is 36 bits wide here, pictures need 32. The four spare bits of all banks at the same address, bank 3 on top, form one 16-bit word of a second, read-only memory with a port of its own (`x_addr`, `x_data` 3 clocks later):
+2048 words of constants for the scripts (`LDC` 0x6000..0x67FF), with 14K words at no cost at all. Above address 2047 bank 3 has ended and bits 15..12 read 0.
 
 The back buffer is two memories, one for even and one for odd pixel rows, 8192 x 8 each (address `row*160 + x`, row = 0..47), so that a terminal cell
 (two pixels) is read at once: `bb_data = {top[7:0], bottom[7:0]}`, 2 cycles after `bb_addr`. While `busy` is low the read port belongs to `term_engine`.
@@ -468,7 +481,7 @@ Positions may lie outside the screen (x -512..511, y any); width and height coun
 Every 64th frame also sends colours that are off by one.
 
 **Session.** `resync` (new connection, new size, script command): send the init string, then redraw everything. A `redraw` does the same without the init string; so does a change of `SYS_CTRL.DIRECT`. Init string:
-`ESC[?1049h ESC[r ESC[0m ESC[2J ESC[?25l ESC[?7l ESC[?1003h ESC[?1006h ESC[?1004h ESC[?2048h ESC[=11;1u ESC[?u ESC]2;CLAWD.OS ESC\`: alternate screen, no cursor, no line wrap, mouse, focus and size reports, keyboard with release events.
+`ESC\ ESC[?1049h ESC[r ESC[0m ESC[2J ESC[?25l ESC[?7l ESC[?1003h ESC[?1006h ESC[?1004h ESC[?2048h ESC[=11;1u ESC[?u ESC]2;CLAWD.OS ESC\`: alternate screen, no cursor, no line wrap, mouse, focus and size reports, keyboard with release events. The first `ESC\` ends a sequence that the RESET button may have cut off.
 `detach`: `ESC[0m ESC[=0;1u ESC[?2048l ESC[?1004l ESC[?1006l ESC[?1003l ESC[?7h ESC[?25h ESC]104 ESC\ ESC[?1049l`, everything as it was.
 `heartbeat`: `ESC[18t ESC[5n` (how large are you, are you there), also while nobody seems to be there. Spaces above are only for reading.
 Pending requests are served between frames, inside a long frame at the next row: a heartbeat is slipped in, detach and resync break the frame off.
@@ -512,12 +525,13 @@ Patterns advance on `tick`, interpolated between ticks if that is cheap. RP_FIRE
 
 ## 17. `flash_ctrl`
 
-SPI flash engine for save games. It can only touch the save region, the last 512 KB of the 16 MB flash (0xF80000..0xFFFFFF); the bitstream (2.2 MB from address 0) is out of reach by construction: the upper address bits are constants.
+SPI flash engine for save games. It can only touch the save region, the last 512 KB of the 16 MB flash (0xF80000..0xFFFFFF); the bitstream (at most 2.2 MB from address 0) is out of reach by construction: the upper address bits are constants.
 
 * FCMD 1 reads 256 bytes of page FPAGE into FBUF, 3 programs a page from FBUF, 2 erases the 64 KB sector that contains FPAGE, 4 reads the JEDEC id. Words are stored low byte first.
 * Erase and program need the arm sequence (0xC1A0, then 0x5AFE to FARM, nothing else written in between); each arming allows one command. Without it the command is refused (FSTAT.b1).
 * SPI mode 0, clock = clk/8 (10 MHz), single-bit commands 0x9F, 0x03, 0x06, 0x02, 0xD8, 0x05. Erase and program poll the status register until WIP clears (timeout 5 s → error, reported as FSTAT.b1).
   After reset, before the first command, send 16 clock pulses with `spi_cs_n` high: STARTUPE2 swallows the first ones after configuration.
+  Then poll the status register until the flash is ready: RESET may have come in the middle of an erase or a program, and the flash goes on with it.
 * Pins: `spi_cs_n`, `spi_sck`, `spi_mosi`, `spi_miso`. The top level sends `spi_sck` through STARTUPE2 and holds DQ2/DQ3 high.
 
 ## 18. `uart_phy`
@@ -539,7 +553,7 @@ SPI flash engine for save games. It can only touch the save region, the last 512
 | Data RAM | 4K x 16 | 2 |
 | Thread-local words | 2K x 16 | 1 |
 | World tiles | 12K x 16 | 6 |
-| Graphics | 14K x 32 | 14 |
+| Graphics, and 2K words of constants in the spare bits | 14K x 36 | 14 |
 | Back buffer | 2 x 8K x 8 | 4 |
 | Shadow | 8K x 18 | 4 |
 | Particles | 512 x 60 | 1 |
@@ -552,7 +566,9 @@ SPI flash engine for save games. It can only touch the save region, the last 512
 | Hills, other small tables | | 0.5 |
 | **Total** | | **48.5** |
 
-The code point table (1K x 16) and the transmit FIFO (1K x 8) are LUT RAM, about 450 LUTs together.
+The two large constant memories (code, graphics) are written as RAMs with a write enable that never comes: Vivado documents one block RAM for one write port and two read ports, but not for a ROM with two read ports.
+
+The code point table (1K x 16) and the transmit FIFO (1K x 8) are LUT RAM, together about 450 of the 2,500 LUTs that are used as memory.
 
 Everything else must fit LUT RAM. A module that needs more block RAM than listed here must say so in its report.
 

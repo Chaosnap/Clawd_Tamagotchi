@@ -100,7 +100,7 @@ REGS = [
     ("INP", 3,  "EVT",       "RC", 0, "Pop one event: {type[15:12], code[11:0]}, 0 = empty"),
     ("INP", 4,  "SW",        "R",  0, "b3..0 slide switches, b7..4 changed since the previous tick"),
     ("INP", 5,  "BTN",       "R",  0, "b3..0 debounced buttons, b7..4 long-press active"),
-    ("INP", 6,  "BTNMAP",    "RW", 0x4510, "4 x 4 bits: pad bit driven by BTN3..BTN0 (15 = none)"),
+    ("INP", 6,  "BTNMAP",    "RW", 0x0154, "4 x 4 bits: pad bit driven by BTN3..BTN0, which is their order on the board from left to right (15 = none)"),
     ("INP", 7,  "MX",        "R",  0, "Mouse x in view pixels"),
     ("INP", 8,  "MY",        "R",  0, "Mouse y in view pixels"),
     ("INP", 9,  "MB",        "R",  0, "b0 left, b1 middle, b2 right held; b8 moved, b9 wheel up, b10 wheel down since the previous tick"),

@@ -9,7 +9,13 @@ module tb_compositor;
   logic [2:0] go, eb; plot_t [2:0] pl;
   compositor dut (.clk, .rst, .bus, .rdata(r0), .start, .busy, .tick_cnt, .rng(32'h0), .view, .wm_req(d_req), .wm_addr(d_wa), .wm_gnt(gnt[0]), .wm_rvalid(rv[0]), .wm_rd(rd),
     .mt_id(d_mid), .mt(mt[0]), .ent_addr, .ent_rdata, .ca_draw(go[0]), .ca_busy(eb[0]), .ca_plot(pl[0]), .life_draw(go[1]), .life_busy(eb[1]), .life_plot(pl[1]),
-    .part_draw(go[2]), .part_busy(eb[2]), .part_plot(pl[2]), .bb_addr, .bb_data, .scroll_dx, .scroll_dy);
+    .part_draw(go[2]), .part_busy(eb[2]), .part_plot(pl[2]), .bb_addr, .bb_data, .scroll_dx, .scroll_dy, .x_addr, .x_data);
+  // the spare bits of the picture memory are read all the time, also while it draws
+  logic [11:0] x_addr = 0, x1 = 0, x2 = 0, x3 = 0; logic [15:0] x_data, spare [0:4095]; int xn = 0, xbad = 0; initial $readmemh("mem/spare.mem", spare);
+  always @(posedge clk) begin
+    x_addr <= 12'($urandom); x1 <= x_addr; x2 <= x1; x3 <= x2; xn++;
+    if (xn > 8 && x_data !== spare[x3] && xbad < 5) begin xbad++; $display("FAIL spare word %0d is %h, expected %h", x3, x_data, spare[x3]); end
+  end
   world_mem #(.WORLD_K(4)) u_w (.clk, .rst, .bus, .rdata(r1), .req({2'b0, o_req, d_req}), .addr({28'b0, o_wa, d_wa}), .gnt, .rvalid(rv), .rd, .mt_id({12'b0, d_mid}), .mt);
   entity_ram u_e (.clk, .rst, .bus, .rdata(r2), .b_we(1'b0), .b_addr(ent_addr), .b_wdata(16'h0), .b_rdata(ent_rdata));
   always @(posedge clk) begin o_req <= $urandom_range(3) == 0; o_wa <= 14'($urandom); end

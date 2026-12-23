@@ -4,7 +4,6 @@
 // One entity after the other: read its words, animate, move with tile probes, write back.
 // Then every pair of sensing entities is compared, one pair per clock, into the HIT matrix.
 // Threads sleep meanwhile, so nobody sees a half-finished world.
-`default_nettype none
 module entity_engine
   import clawd_pkg::*;
   import regs_pkg::*;
@@ -627,4 +626,3 @@ module entity_engine
   end
   wire unused_e = &{1'b0, wm_rd[13:10]};
 endmodule
-`default_nettype wire

@@ -10,21 +10,26 @@ func hollow(x, y, top, n) {                                   // a room with a l
   for (i = 0; i < 8; i++) WORLD[cell(M_MINE, x + i, y + 3)] = BEDROCK;
   stamp(M_MINE, x + 3, top, T_LADDER, 1, n, 0);
 }
-func cave() {
+func cave() {                                                 // in the dark; takes half a second
   var c = cell(M_MINE, 0, 0), i, k, x, y, h, n, seed = day * 8 + m_lv;
+  fade(0);
   for (i = 0; i < 3072; i++) WORLD[c + i] = (hash(i, seed) & 255) < 122;
-  for (k = 0; k < 3; k++) for (i = c + 65; i < c + 2943; i++) {
-    n = WORLD[i - 1] + WORLD[i] + WORLD[i + 1];
-    for (h = 63; h < 66; h++) n += WORLD[i - h] + WORLD[i + h];
-    WORLD[i] = n > 4;
+  for (k = 0; k < 3; k++) {
+    wait(1); x = 0; y = 0;
+    for (i = c + 64; i < c + 3007; i++) {                     // x, y, h: how much rock there is in three columns of three
+      h = WORLD[i - 63] + WORLD[i + 1] + WORLD[i + 65];
+      WORLD[i] = x + y + h > 4; x = y; y = h;
+    }
   }
   for (i = 0; i < 3072; i++) {
+    if (!(i & 1023)) wait(1);
     x = i & 63; y = i >> 6; h = hash(i, seed + 77);
     if (x == 0 || x == 63 || y == 0 || y > 45) n = BEDROCK + (h & 1);
     else if (WORLD[c + i]) n = ((h & 63) < 6 ? T_ORE + min((h >> 6 & 7) * (y + m_lv * 16) >> 7, 5) : T_ROCK + (h >> 9 & 1)) | 0x4000;
     else n = y > 43 ? T_LAVA : 0;
     WORLD[c + i] = n;
   }
+  stamp(M_MINE, 4, 1, 0, 3, 3, 0);                            // (he is wider than a ladder)
   hollow(2, 4, 0, 7); hollow(48, 38, 38, 6);
 }
 func knock(tx, ty) {                                          // the pick hits a tile
@@ -44,12 +49,12 @@ func act_mine() {
     m_lv++; way = 0; swing = 0; t = 0; m_safe = 40;
     if (m_lv > best[3]) best[3] = m_lv;
     cave(); i = g_score; hide(E_PROP, 8); enter(M_MINE, 60, M_FLOOR); if (m_lv > 1) g_score = i;
-    bright = 34; cam_free = 0; ENT[E_HERO].box = 15 << 8 | 6;
+    bright = 34; grip = 0x0124; cam_free = 0; VID_CAMX = 0; camera(0); ENT[E_HERO].box = 15 << 8 | 6;
     strip(T("Space: dig (with up or down too)     Ladder: up to leave, down to go deeper     X: give up", "空格：挖（可配合上下）     梯子：向上离开，向下更深     X：放弃"));
     if (m_lv == 5 && !did(ST_MINE)) { done(ST_MINE); get(IT_FRAGMENT, 1); note(T("Something hums between the stones.", "石头缝里有东西在嗡嗡响。"), 0); }
     while (!way) {
       wait(1); t++;
-      pad = INP_PAD; x = p_x; y = p_y;
+      pad = both(); x = p_x; y = p_y;
       if (enough() || m_life <= 0) { way = 3; break; }
       if (m_safe) m_safe--;
       h_ghost = m_safe & 2;
@@ -63,11 +68,13 @@ func act_mine() {
       if (swing) swing--;
       if (swing == 5) {
         if (pad & (PB_UP | PB_DOWN)) for (i = x - 6 >> 3; i <= x + 5 >> 3; i++) knock(i, pad & PB_UP ? y - 17 >> 3 : y >> 3);
-        else for (i = 0; i < 2; i++) knock(x + (h_left ? -10 : 9) >> 3, (y - 4 >> 3) - i);
-        i = 2; while (i < 11 && !solid(x >> 3, (y >> 3) - i)) i++;
-        if (i > 4 && !rndn(9)) {                              // a loose stone in the ceiling
-          e = E_PROP + 4 + (t & 3); sprite(e, A_BOULDER, x, ((y >> 3) - i << 3) + 17, LAYER_MAIN << 9 | M_MINE);
-          ENT[e].flags = EF_ACTIVE | EF_PHYS | EF_GRAV | EF_TILE; ENT[e].box = 7 << 8 | 3; burst(P_GAME2, FX_DUST, x, y - i * 8 + 8, 12);
+        else {
+          for (i = 0; i < 2; i++) knock(x + (h_left ? -10 : 9) >> 3, (y - 4 >> 3) - i);
+          i = 2; while (i < 11 && !solid(x >> 3, (y >> 3) - i)) i++;
+          if (i > 4 && !rndn(9)) {                            // a loose stone in the ceiling (never in a shaft, he could not step aside)
+            e = E_PROP + 4 + (t & 3); sprite(e, A_BOULDER, x, ((y >> 3) - i << 3) + 17, LAYER_MAIN << 9 | M_MINE);
+            ENT[e].flags = EF_ACTIVE | EF_PHYS | EF_GRAV | EF_TILE; ENT[e].box = 7 << 8 | 3; burst(P_GAME2, FX_DUST, x, y - i * 8 + 8, 12);
+          }
         }
       }
       ox = clamp((x >> 3) - 16, 0, 32); oy = clamp((y >> 3) - 16, 0, 16);
@@ -90,5 +97,5 @@ func act_mine() {
   LIGHT[0].ctl = 0; leave();
   for (i = 0; i < 6; i++) { if (way == 3) m_loot[i] >>= 1; if (m_loot[i]) get(i == 5 ? IT_SHARD : IT_COPPER + i, m_loot[i]); }
   learn(SKILL_MAKE, 5 + g_score); tire(60); cheer(100);
-  if (way == 3) muse(T("I lost half of it on the way out.", "逃出来的路上掉了一半。"));
+  if (way == 3 && g_score) muse(T("I lost half of it on the way out.", "逃出来的路上掉了一半。"));
 }

@@ -1,5 +1,4 @@
 // CLAWD.OS - the complete machine without board-specific parts.
-`default_nettype none
 module clawd_core
   import clawd_pkg::*;
 #(
@@ -54,7 +53,7 @@ module clawd_core
   // --------------------------------------------------------------------- random
   logic [31:0] rng;
   logic        stir;
-  logic [1:0]  btn_any;              // synchroniser
+  (* ASYNC_REG = "TRUE" *) logic [1:0] btn_any;     // synchroniser
   always_ff @(posedge clk) begin
     btn_any <= {btn_any[0], |btn};
     stir    <= rx_valid || (btn_any[1] && ms);
@@ -81,9 +80,11 @@ module clawd_core
     .present, .connect, .kbd_ext, .cols, .rows, .baud, .tx_fire(tx_valid && tx_ready),
     .frame_done, .dirty_cells, .rng, .settled, .idle);
 
+  logic [11:0] x_addr;               // constants in the spare bits of the picture memory
+  logic [15:0] x_data;
   claw_core #(.CODE_K(CODE_K)) u_cpu (
     .clk, .rst, .tick(cpu_tick), .idle(cpu_idle), .live(cpu_live), .rng,
-    .bus, .bus_rdata, .dbg_valid, .dbg_tid, .dbg_data);
+    .bus, .bus_rdata, .x_addr, .x_data, .dbg_valid, .dbg_tid, .dbg_data);
 
   // ------------------------------------------------------------- shared memories
   logic [9:0]  ee_addr, ce_addr;
@@ -148,7 +149,7 @@ module clawd_core
     .mt_id(mt_id[CLI_COMP]), .mt(mt[CLI_COMP]),
     .ent_addr(ce_addr), .ent_rdata,
     .ca_draw, .ca_busy(ca_dbusy), .ca_plot, .life_draw, .life_busy(life_dbusy), .life_plot, .part_draw, .part_busy(part_dbusy), .part_plot,
-    .bb_addr, .bb_data, .scroll_dx, .scroll_dy);
+    .bb_addr, .bb_data, .scroll_dx, .scroll_dy, .x_addr, .x_data);
 
   palette_engine u_pal (
     .clk, .rst, .bus, .rdata(rd_pal), .start(eng_start), .busy(pal_busy),
@@ -176,4 +177,3 @@ module clawd_core
   flash_ctrl u_flash (
     .clk, .rst, .bus, .rdata(rd_flash), .ms, .spi_cs_n, .spi_sck, .spi_mosi, .spi_miso);
 endmodule
-`default_nettype wire

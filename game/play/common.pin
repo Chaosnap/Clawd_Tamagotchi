@@ -7,7 +7,7 @@ var g_map, g_x, g_grav, g_score, g_coins;
 func enter(m, x, y) {                                         // the map has been built already
   if (scene != SC_GAME) { g_map = h_map; g_x = p_x; g_grav = SYS_GRAV; }
   relax(); hint_s = 0; ENT[E_MARK].flags = 0; g_score = 0; g_coins = 0;
-  scene = SC_GAME; cam_free = 1;
+  scene = SC_GAME; cam_free = 1; stop = 0;
   travel(m, x, y);
   bright = 250;
 }
@@ -20,8 +20,9 @@ func clear_up() {                                             // whatever the ga
   stand(); ENT[E_HERO].flags = LEGS; ENT[E_HERO].box = 15 << 8 | 7; PATH[0].ctl = 0; h_auto = 1;
 }
 func leave() {
-  clear_up(); relax(); SYS_GRAV = g_grav; cam_free = 0;
+  clear_up(); relax(); SYS_GRAV = g_grav; cam_free = 0; grip = 0x0154;
   travel(g_map, g_x, 80);
+  fill(TX_HUD, 320, ST_HUD << 12 | ' ');
   scene = SC_LIFE;
 }
 func strip(keys) {                                            // name of the game, what the keys do
@@ -29,7 +30,7 @@ func strip(keys) {                                            // name of the gam
 }
 func figure(x, s, n) { fill(TX_HUD + x, 16, ST_HUD << 12 | ' '); fmt(TX_HUD + x, s, ST_GOOD, n); }
 func hearts(n, of) { var i; for (i = 0; i < of; i++) TEXT[TX_HUD + 140 + i * 2] = (i < n ? ST_BAD : ST_DIM) << 12 | (i < n ? '♥' : '·'); }
-func enough() { return INP_PADP & PB_B || idle > 900; }         // he has had enough, or nobody is there any more
+func enough() { return INP_PADP & PB_B || stop || idle > 900; }         // he has had enough, or nobody is there any more
 func leap(v) {                                                 // UP jumps: a little late or early is all right, and holding it jumps higher
   if (ENT[E_HERO].contact & EC_GROUND) g_air = 5; else if (g_air) g_air--;
   if (g_buf) g_buf--;
@@ -38,8 +39,9 @@ func leap(v) {                                                 // UP jumps: a li
   if (!(INP_PAD & PB_UP) && ENT[E_HERO].vy < -v >> 1) ENT[E_HERO].vy = -v >> 1;
 }
 var g_air, g_buf;
+func both() { var pad = INP_PAD; return (pad & 3) == 3 ? pad ^ 11 : pad; }     // left and right together are down: the board has four buttons only
 func steer(v) {                                               // arrows
-  var pad = INP_PAD, to = 0;
+  var pad = both(), to = 0;
   if (pad & PB_LEFT) { to = -v; h_left = 1; }
   if (pad & PB_RIGHT) { to = v; h_left = 0; }
   ENT[E_HERO].vx += clamp(to - ENT[E_HERO].vx, -14, 14);
@@ -63,7 +65,7 @@ func over(k, s) {                                             // how it went; re
   if (g_coins) earn(g_coins);
   learn(-1, 5 + (g_coins >> 2)); cheer(150); feel(new ? EYE_STAR : EYE_OPEN, new ? EM_STAR : -1);
   wait(25);
-  for (t = 0; t < 600; t++) { wait(1); if (INP_PADP & (PB_A | PB_B)) break; }
+  for (t = 0; t < 600; t++) { wait(1); if (INP_PADP & (PB_A | PB_B) || stop) break; }
   hide(E_UI, 16); shut(W_BOX); shut(W_PAGE);
   return INP_PADP & PB_A;
 }

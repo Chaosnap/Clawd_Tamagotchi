@@ -87,6 +87,7 @@ func gauges() {                                               // the posts in Th
     at(e, (i & 1) * 24 + (i >> 1) * 104 + 112, 60); ENT[e].flags = EF_ACTIVE | EF_RECT;
   }
 }
+var dice;                                                     // loaded dice, for the tests in sim/bots.py
 func chances() {
   var h = 99, k, tree;
   while (1) {
@@ -95,9 +96,9 @@ func chances() {
     gauges();
     tree = season() == WINTER && (view == M_ROOM || view == M_GARDEN);
     if (!tree) ENT[E_DECO].flags = 0; else if (!ENT[E_DECO].flags || ENT[E_DECO].attr & 15 != view) sprite(E_DECO, view ? A_SNOWMAN : A_TREE, view ? 98 : 118, 80, LAYER_MAIN << 9 | view);
-    if (rain > 2 && season() != WINTER && !rndn(24)) thunder();
+    if (rain > 2 && season() != WINTER && (dice == 13 || !rndn(24))) thunder();
     if (hour() == h || asleep) continue;
-    h = hour(); k = rndn(12);
+    h = hour(); k = dice ? dice - 1 : rndn(12);
     if (day % 12 == 0 && view < M_SHOP && !today(DAY_CAKE)) { mark_today(DAY_CAKE); birthday(); }
     else if (!(day & 15) && view == M_ROOM && !today(DAY_CAKE)) { mark_today(DAY_CAKE); present(); }
     else if (view == M_DIE || view == M_MINE) {}

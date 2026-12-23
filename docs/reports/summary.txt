@@ -1,0 +1,16 @@
+CLAWD.OS build summary (after routing)
+date        2026-12-23 19:18
+vivado      2025.2   part xc7a35ticsg324-1L
+clk         80
+n_part      512
+n_life      384
+code_k      20
+gfx_k       14
+world_k     12
+baud        6
+WNS         0.546 ns   WHS 0.023 ns
+Fmax        83.7 MHz (from the worst setup path)
+FF cells    11354 of 41600
+DSP48E1     15 of 90
+RAMB36E1    45   RAMB18E1 7   (50 RAMB36 or 100 RAMB18)
+LUTs        see the utilization report (LUT pairs are combined there)

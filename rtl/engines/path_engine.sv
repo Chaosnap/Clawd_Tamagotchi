@@ -1,6 +1,5 @@
 // Flow fields: breadth-first search over a 32 x 32 window of the tile map, two (or four) fields, double buffered.
 // HARDWARE.md section 11; tb/ref/flow.py is the reference model. A field takes about 12 000 clocks.
-`default_nettype none
 module path_engine
   import clawd_pkg::*;
   import regs_pkg::*;
@@ -238,4 +237,3 @@ module path_engine
   end
   wire unused_p = &{1'b0, wm_rd[13:10], m_p[15:14], cur[31]};
 endmodule
-`default_nettype wire

@@ -43,7 +43,7 @@ io INP_PADR @ 0x1442;  // R Pad bits released since the previous tick
 io INP_EVT @ 0x1443;  // RC Pop one event: {type[15:12], code[11:0]}, 0 = empty
 io INP_SW @ 0x1444;  // R b3..0 slide switches, b7..4 changed since the previous tick
 io INP_BTN @ 0x1445;  // R b3..0 debounced buttons, b7..4 long-press active
-io INP_BTNMAP @ 0x1446;  // RW 4 x 4 bits: pad bit driven by BTN3..BTN0 (15 = none)
+io INP_BTNMAP @ 0x1446;  // RW 4 x 4 bits: pad bit driven by BTN3..BTN0, which is their order on the board from left to right (15 = none)
 io INP_MX @ 0x1447;  // R Mouse x in view pixels
 io INP_MY @ 0x1448;  // R Mouse y in view pixels
 io INP_MB @ 0x1449;  // R b0 left, b1 middle, b2 right held; b8 moved, b9 wheel up, b10 wheel down since the previous tick

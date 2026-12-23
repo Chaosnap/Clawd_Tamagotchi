@@ -28,10 +28,10 @@ def scenario(seed):
         for a, v in zip(range(0x18E3, 0x18E7), q[1:5]): w(a, v)
         w(0x18E7, q[5] << 8 | q[6] << 4 | q[7]); w(0x18E8, q[0]); cmd.append("X 5 0"); m.command(*q, rng)
     for t in range(14):
-        rule, gens, sel, born = int(seed % 5 == 4), R.choice([0, 1, 1, 2, 4]), R.randrange(16), R.randrange(16); tick += R.randrange(9)
+        rule, gens, sel = int(seed % 5 == 4), R.choice([0, 1, 1, 2, 4]), R.randrange(16); tick += R.randrange(9)
         if t % 4 == 0: ox, oy = R.randrange(-300, 900), R.randrange(-90, 200); w(0x18E1, ox); w(0x18E2, oy)
-        w(0x18E0, 32 | rule << 4 | gens); w(0x18EB, sel); w(0x18E7, 0xFF00 | born); rng = setrng(); cmd += [f"X 3 {tick & 65535}", "S", "X 6 0", "R 18ec 1"]
-        for _ in range(gens): m.generation(rng, rule, born, sel)
+        w(0x18E0, 32 | rule << 4 | gens); w(0x18EB, sel); rng = setrng(); cmd += [f"X 3 {tick & 65535}", "S", "X 6 0", "R 18ec 1"]
+        for _ in range(gens): m.generation(rng, rule, sel)
         want += ["G " + "".join("%x" % v for v in row) for row in m.g] + ["R 18ec %04x" % m.count]
         if t % 5 == 0: cmd += ["X 7 0", "R 18ec 1"]; want += ["D %d %d %d" % q for q in m.draw(ox, oy, mc, tick, sel)] + ["D end", "R 18ec %04x" % m.count]
         for _ in range(3):                                                       # several commands without waiting
@@ -68,6 +68,10 @@ def physics():
     if left > 600: bad.append(f"wood does not burn: {left} of 3000 left")
     out = sim("steam", ["X 8 1"] + box(40, 20, 80, 1, WALL) + box(76, 40, 8, 8, STEAM) + ["W 18e0 2"] + ["S"] * 50 + ["X 6 0"]); g = grid(out)
     if sum(r.count(STEAM) for r in g[40:]) > 6: bad.append("steam does not rise")
+    g = grid(sim("critters", ["X 8 1"] + box(30, 20, 60, 50, WALL) + ["W 18e7 ff00", "W 18e3 1f", "W 18e4 15", "W 18e5 3a", "W 18e6 30", "W 18e8 1", "X 5 0"] + box(31, 21, 58, 48, SAND, 40) + box(31, 21, 58, 48, WATER, 20) + ["X 6 0", "W 18e0 12"] + ["S"] * 600 + ["X 6 0"]))
+    n = [[sum(r.count(m) for r in q) for m in (SAND, WATER, WALL)] for q in (g[:96], g[96:])]
+    if n[0] != n[1] or min(n[0]) < 100: bad.append(f"critters are not conserved: {n}")
+    if g[:96] == g[96:] or any(g[96 + y][x] not in (E, WALL) for y in range(96) for x in range(160) if not (30 <= x < 90 and 20 <= y < 70)): bad.append("critters stand still or get out")
     return bad, f"wood burns down to {left / 30:.0f}%, layers at rows {mean[2]:.0f}/{mean[1]:.0f}/{mean[0]:.0f}"
 
 

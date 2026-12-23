@@ -3,7 +3,6 @@
 //
 // After every tick one small datapath walks through 4 RGB channels and 4 mono LEDs:
 // phase -> weight -> colour mix -> brightness -> gamma -> master limit -> duty cycle.
-`default_nettype none
 module led_engine
   import clawd_pkg::*;
   import regs_pkg::*;
@@ -238,4 +237,3 @@ module led_engine
 
   wire unused_led = &{1'b0, rng[31:14], rng[7], mixed[12:8], mp[21:18], mp[5:0], sum_ph[15:10]};
 endmodule
-`default_nettype wire

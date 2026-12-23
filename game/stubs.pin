@@ -1,2 +1,0 @@
-include "play/miner.pin";
-func act_puzzle() {} func act_tank() {}

@@ -1,6 +1,5 @@
 // Blitter: turns one tile, sprite or rectangle into a stream of pixels. Sprites can be mirrored, doubled and
 // posed (stretch, sway, tilt); tools/pixart.py: posed() is the reference. HARDWARE.md section 12.
-`default_nettype none
 module compositor_blit
   import clawd_pkg::*;
 (
@@ -133,4 +132,3 @@ module compositor_blit
   end
   wire unused_b = &{1'b0, src[9:8], m_sway[3:0]};
 endmodule
-`default_nettype wire

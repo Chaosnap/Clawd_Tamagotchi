@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+"""Connects this terminal with the board. Bytes in, bytes out, nothing else: the game, the picture and the ANSI codes come from the FPGA.
+
+    python3 tools/play.py                      finds the board and plays in this window (Ctrl-Q leaves, the world goes on)
+    python3 tools/play.py --window             opens a kitty window of the right size for it
+    python3 tools/play.py /dev/cu.usbserial-1 --baud 1000000
+
+Without this script any raw terminal program does, for example   tio -b 2000000 /dev/cu.usbserial-...   ; press Return once.
+"""
+import argparse
+import fcntl
+import glob
+import os
+import queue
+import re
+import select
+import signal
+import struct
+import sys
+import termios
+import threading
+import time
+import tty
+
+COLS, ROWS = 160, 50
+RATES = [2000000, 3000000, 1000000, 921600, 460800, 230400, 115200]
+IOSSIOSPEED = 0x80085402                                       # macOS: any rate, not only those of termios
+QUIT = re.compile(rb"\x11|\x1b\[(?:113|99)(?::\d*)*;(\d+)(?::1)?u|\x03")     # Ctrl-Q or Ctrl-C, plain or in kitty's protocol
+RESTORE = b"\x1b[0m\x1b[=0;1u\x1b[?2026l\x1b[?2048l\x1b[?1004l\x1b[?1006l\x1b[?1003l\x1b[?7h\x1b[?25h\x1b]104\x1b\\\x1b[?1049l"
+XON, XOFF = b"\x11", b"\x13"
+
+
+def find():
+    """the USB chip of the board has two channels, the second one is the serial line"""
+    found = sorted(glob.glob("/dev/serial/by-id/*Digilent*-if01*")) or sorted(glob.glob("/dev/cu.usbserial*")) or sorted(glob.glob("/dev/ttyUSB*"))
+    if not found:
+        sys.exit("No board found (looked for /dev/cu.usbserial* and /dev/ttyUSB*). Is the USB cable in?")
+    return found[-1]
+
+
+def set_rate(fd, rate):
+    """raw, 8N1, no flow control by the driver"""
+    a = termios.tcgetattr(fd)
+    a[0], a[1], a[3] = termios.IGNBRK, 0, 0
+    a[2] = termios.CS8 | termios.CREAD | termios.CLOCAL        # without HUPCL: leaving does not pull the line that can reset the board
+    a[4] = a[5] = getattr(termios, f"B{rate}", termios.B115200)
+    a[6][termios.VMIN], a[6][termios.VTIME] = 0, 0
+    termios.tcsetattr(fd, termios.TCSANOW, a)
+    if sys.platform == "darwin":
+        fcntl.ioctl(fd, IOSSIOSPEED, struct.pack("Q", rate))
+
+
+def drain(fd, seconds):
+    data, end = b"", time.time() + seconds
+    while time.time() < end:
+        if select.select([fd], [], [], 0.02)[0]:
+            try:
+                data += os.read(fd, 65536)
+            except BlockingIOError:
+                pass
+    return data
+
+
+def call(fd, rates):
+    """knocks with Return until the board answers in clear text; the board finds the rate by itself"""
+    for rate in rates:
+        try:
+            set_rate(fd, rate)
+        except OSError:
+            continue                                           # the driver cannot do this one
+        drain(fd, 0.05)
+        for _ in range(4):
+            os.write(fd, b"\r")
+            data = drain(fd, 0.25)
+            if b"\x1b[" in data:
+                return rate, data
+    return None, b""
+
+
+def bridge(fd, first):
+    """copies both ways until Ctrl-Q; a slow terminal makes the board wait instead of losing bytes"""
+    out, waiting, stopped = queue.SimpleQueue(), [len(first)], 0.0
+    out.put(first)
+
+    def painter():
+        while True:
+            data = out.get()
+            if data is None:
+                return
+            while data:
+                n = os.write(1, data)
+                data = data[n:]
+                waiting[0] -= n
+    t = threading.Thread(target=painter, daemon=True)
+    t.start()
+    leaving = 0.0
+    while not leaving or time.time() < leaving:
+        for f in select.select([fd, 0], [], [], 0.03)[0]:
+            data = os.read(f, 65536)
+            if not data:
+                raise ConnectionError
+            if f == fd:
+                waiting[0] += len(data)
+                out.put(data)
+                continue
+            m = QUIT.search(data)
+            if m and not leaving and (m[1] is None or int(m[1]) - 1 & 4):
+                leaving = time.time() + 0.4                    # the board says good-bye and puts the terminal in order
+                data = b"\x11"
+            os.write(fd, data)
+        if waiting[0] > 49152 and time.time() - stopped > 0.05:
+            os.write(fd, XOFF)
+            stopped = time.time()
+        elif stopped and waiting[0] < 8192:
+            os.write(fd, XON)
+            stopped = 0.0
+    out.put(None)
+    t.join(2)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    p.add_argument("device", nargs="?", help="serial device, found by itself if left out")
+    p.add_argument("--baud", type=int, default=0, help="only this rate (default: 2 000 000, then others)")
+    p.add_argument("--window", action="store_true", help="play in a new kitty window of 160 x 50 cells")
+    p.add_argument("--size", type=float, default=9, help="font size of that window")
+    a = p.parse_args()
+    if a.window:
+        kitty = next((k for k in ("/Applications/kitty.app/Contents/MacOS/kitty", "/usr/bin/kitty", "/usr/local/bin/kitty", "/opt/homebrew/bin/kitty") if os.path.exists(k)), "kitty")
+        opts = [f"font_size={a.size}", "remember_window_size=no", f"initial_window_width={COLS}c", f"initial_window_height={ROWS}c", "window_padding_width=0", "placement_strategy=center"]
+        args = [x for o in opts for x in ("-o", o)] + [sys.executable, os.path.abspath(__file__)] + ([a.device] if a.device else []) + (["--baud", str(a.baud)] if a.baud else [])
+        os.execvp(kitty, [kitty, *args])
+    if not sys.stdin.isatty() or not sys.stdout.isatty():
+        sys.exit("This needs a terminal.")
+    cols, rows = os.get_terminal_size()
+    if cols < COLS or rows < ROWS:
+        print(f"This window has {cols} x {rows} cells, the world has {COLS} x {ROWS}: make the letters smaller or the window larger (kitty: Cmd and -).")
+        print("Waiting ... (Return: go on anyway)")
+        while (cols < COLS or rows < ROWS) and not select.select([0], [], [], 0.2)[0]:
+            cols, rows = os.get_terminal_size()
+    device = a.device or find()
+    fd = os.open(device, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        sys.exit(f"{device} is in use by another program.")
+    print(f"Calling {device} ...", flush=True)
+    rate, first = call(fd, [a.baud] if a.baud else RATES)
+    if not rate:
+        sys.exit("The board does not answer. Is the bitstream loaded (the DONE lamp is on)? Is this the right device?")
+    for s in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(s, lambda *_: sys.exit(1))
+    old = termios.tcgetattr(0)
+    lost = False
+    try:
+        tty.setraw(0)
+        bridge(fd, first)
+    except (OSError, ConnectionError):
+        lost = True
+    finally:
+        os.write(1, RESTORE)
+        termios.tcsetattr(0, termios.TCSAFLUSH, old)
+    print("The line to the board is gone." if lost else f"Left the world at {rate} baud. It goes on without you.")
+    return int(lost)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

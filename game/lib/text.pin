@@ -8,7 +8,7 @@ table STYLES = {
   INKS(C_UMBER, C_CREAM), INKS(C_UMBER, C_TAN), INKS(C_UMBER, C_LEAF), INKS(C_UMBER, C_ROSE),              // strip at the bottom
   INKS(C_PAPER, C_UMBER), INKS(C_CRAB, C_PAPER), INKS(C_PAPER, C_OAK), INKS(C_PAPER, C_RED),               // paper: text, name plate, soft, strong
   INKS(C_BUTTER, C_UMBER), INKS(C_BUTTER, C_OAK), INKS(C_NIGHT, C_CREAM), INKS(C_NIGHT, C_GOLD),           // chosen line, notes
-  INKS(C_BARK, C_CRAB_L), INKS(C_BARK, C_GOLD), INKS(C_COAL, C_GLOW_G), INKS(C_INK, C_PAPER),              // bars, code, over the picture
+  INKS(C_BARK, C_CRAB_L), INKS(C_BARK, C_GOLD), INKS(C_INK, C_GLOW_G), INKS(C_INK, C_PAPER),              // bars, code, over the picture
 };
 // ---- text windows, higher ones on top, and where their cells live
 enum { W_HUD, W_HINT, W_PAGE, W_BOX, W_NOTE, W_EXTRA };

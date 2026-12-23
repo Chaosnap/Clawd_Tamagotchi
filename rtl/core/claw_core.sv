@@ -9,10 +9,9 @@
 //   stage 1..4   fetch
 //   stage 5      operands: TOS (a), next (b), third (c), return address
 //   stage 6..8   ALU, multiplier, data RAM, bus address, thread-local words
-//   stage 9..11  results of code memory, data RAM, multiplier and bus join
+//   stage 9..11  results of code memory, data RAM, multiplier, spare picture bits and bus join
 //   stage 23     results of divider, HASH and NOISE join
 //   stage 25     write back
-`default_nettype none
 module claw_core
   import clawd_pkg::*;
   import isa_pkg::*;
@@ -27,6 +26,8 @@ module claw_core
   input  logic [31:0] rng,
   output bus_t        bus,       // registered
   input  logic [15:0] bus_rdata, // valid 4 clocks after bus.re
+  output logic [11:0] x_addr,    // constants in the spare bits of the picture memory
+  input  logic [15:0] x_data,    // 3 clocks after x_addr
   output logic        dbg_valid,
   output logic [4:0]  dbg_tid,
   output logic [15:0] dbg_data
@@ -222,7 +223,9 @@ module claw_core
   // -------------------------------------------------- HASH, NOISE: stage 5 to 22
   logic [15:0] hash_q;
   logic [7:0]  noise_q;
-  claw_core_noise u_noise (.clk, .is_hash(is_alu(e.ir, OP_HASH)), .x(e.b), .y(e.a), .hash(hash_q), .noise(noise_q));
+  logic        is_hash;
+  assign is_hash = is_alu(e.ir, OP_HASH);
+  claw_core_noise u_noise (.clk, .is_hash, .x(e.b), .y(e.a), .hash(hash_q), .noise(noise_q));
 
   // ------------------------------------------------------------ ALU, stage 5 and 6
   typedef enum logic [2:0] {R_SUM, R_CMP, R_MIN, R_MAX, R_SHF, R_MSC} rsel_t;
@@ -306,6 +309,8 @@ module claw_core
   // ----------------------------------------------------- results join, r[i] = stage i
   logic [15:0] r [7:S_WB];
   logic [4:0]  from_bus;                    // bus.re, delayed
+  logic [15:0] x9;
+  assign x_addr = e.a[11:0];
   logic [22:9] op_div, op_mod, op_hash, op_noise;
   always_ff @(posedge clk) begin
     case (rs6)
@@ -326,7 +331,8 @@ module claw_core
     if (is_alu(p[8].ir, OP_MULQ8))                            r[9] <= mp[23:8];
     if (is_alu(p[8].ir, OP_MULH) || is_alu(p[8].ir, OP_RNDN)) r[9] <= mp[31:16];
     from_bus <= {from_bus[3:0], bus.re};
-    r[10] <= r[9];
+    x9    <= x_data;
+    r[10] <= is_alu(p[9].ir, OP_LDC) && p[9].a[14:12] == 3'd6 ? x9 : r[9];
     r[11] <= from_bus[3] ? bus_rdata : r[10];
     for (int i = 12; i <= S_WB; i++) r[i] <= r[i-1];
     op_div   <= {op_div[21:9],   is_alu(p[8].ir, OP_DIVU)};
@@ -540,4 +546,3 @@ module claw_core
 
   wire unused_core = &{1'b0, rng[30:0], lfsr[31:24], lfsr[7:0], ldc_q[17:16], mp[33:32], from_bus[4], late[14:0], mem_a[15:12], e.pc, e.c, e.ra, e.dsp, e.rsp};
 endmodule
-`default_nettype wire

@@ -58,6 +58,7 @@ class Terminal:
                     j = b.find(b"\x1b\\", i + 1)
                     if j < 0: break
                     s.osc(b[i + 2:j].decode()); i = j + 2; s.note("OSC", i - start)
+                elif b[i + 1] == 0x5C: i += 2; s.note("ST", 2)                        # ends a sequence that a RESET has cut off; alone it means nothing
                 else: raise ValueError(f"ESC {b[i + 1]:02x}")
             elif c == 8: s.x = max(0, min(s.x, s.cols if s.flavour == "kitty" else s.cols - 1) - 1); i += 1; s.note("BS", 1)
             elif c < 32 or c == 127: raise ValueError(f"control code {c:02x}")

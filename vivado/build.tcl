@@ -8,9 +8,11 @@
 #   n_part=512      particles         n_life=384      creatures
 #   code_k=20       gfx_k=14          world_k=12      (memories in units of 1024 words)
 #   baud=6          power-up baud rate index of uart_phy (6 = 2 Mbaud)
+#   mem=mem         folder with the memory images, e.g. of the other language; what is missing there is taken from mem/
 #   part=...        default xc7a35ticsg324-1L (the part of the Arty A7-35T)
 #   synth_only=1    stop after synthesis      tag=name  output folder name
-#   threads=8       CPU threads
+#   threads=8       CPU threads               out=...   output folder, instead of vivado/out/<tag>
+#   netlist=1       write the finished netlist as well, for sim/board.sh
 #
 # Results go to vivado/out/<tag>/: clawd_os.bit, clawd_os.bin, rpt_*.txt, *.dcp, summary.txt
 # The script never touches the board. See vivado/program.tcl.
@@ -18,7 +20,7 @@
 set root [file normalize [file join [file dirname [file normalize [info script]]] ..]]
 array set opt {
   clk 80 n_part 512 n_life 384 code_k 20 gfx_k 14 world_k 12 baud 6
-  part xc7a35ticsg324-1L synth_only 0 tag {} threads 8
+  part xc7a35ticsg324-1L synth_only 0 tag {} threads 8 out {} netlist 0 mem mem
 }
 foreach a $argv {
   if {![regexp {^([a-z_]+)=(.*)$} $a -> k v] || ![info exists opt($k)]} {
@@ -32,7 +34,8 @@ if {$opt(clk) % 10 != 0 || $opt(clk) < 60 || $opt(clk) > 120} {
   exit 1
 }
 if {$opt(tag) eq ""} { set opt(tag) "clk$opt(clk)_p$opt(n_part)_l$opt(n_life)" }
-set out [file join $root vivado out $opt(tag)]
+if {$opt(gfx_k) < 14 || $opt(gfx_k) > 16} { puts "ERROR: gfx_k must be 14, 15 or 16 (constants of the scripts live in its spare bits)"; exit 1 }
+set out [expr {$opt(out) ne "" ? $opt(out) : [file join $root vivado out $opt(tag)]}]
 file mkdir $out
 set t0 [clock seconds]
 
@@ -50,12 +53,14 @@ foreach {name k} [list code $opt(code_k) gfx $opt(gfx_k) world $opt(world_k)] {
 set memdir [file join $out mem]
 file mkdir $memdir
 foreach f $need {
-  if {![file exists [file join $root mem $f]]} {
-    puts "ERROR: mem/$f is missing. Run 'make mem' on the development machine first."
+  set src [file join $root $opt(mem) $f]
+  if {![file exists $src]} { set src [file join $root mem $f] }
+  if {![file exists $src]} {
+    puts "ERROR: mem/$f is missing. Run tools/build_assets.py and tools/pinch.py first (see README)."
     exit 1
   }
   # The images are written for the default sizes; cut or fill them for this configuration
-  set fh [open [file join $root mem $f]]
+  set fh [open $src]
   set lines [split [string trimright [read $fh]] "\n"]
   close $fh
   if {[info exists depth($f)]} {
@@ -155,6 +160,7 @@ report_cdc -details -file [file join $out rpt_cdc.txt]
 report_clock_utilization -file [file join $out rpt_clocks.txt]
 report_design_analysis -logic_level_distribution -file [file join $out rpt_logic_levels.txt]
 
+if {$opt(netlist)} { write_verilog -force -mode funcsim [file join $out netlist.v] }
 set wns [summary [file join $out summary.txt] "after routing"]
 write_bitstream -force -bin_file [file join $out clawd_os.bit]
 

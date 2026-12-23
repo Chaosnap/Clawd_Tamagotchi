@@ -1,7 +1,6 @@
 // Turns the byte stream of the terminal into key, mouse and session events.
 // HARDWARE.md section 15. Plain bytes, CSI and SS3 sequences, the kitty keyboard
 // protocol, SGR mouse reports, size reports. Broken input is dropped, never trusted.
-`default_nettype none
 module term_input
   import clawd_pkg::*;
 (
@@ -314,4 +313,3 @@ module term_input
 
   wire unused_ti = &{1'b0, mods[11:4], mods[0], vx[12:8], vy[12:6], m_b2[7], m_b2[4:2]};   // m_b2[4:2]: Shift, Alt, Ctrl
 endmodule
-`default_nettype wire

@@ -67,7 +67,7 @@ package isa_pkg;
   localparam logic [5:0] OP_OVER   = 6'h26;  // ( a b -- a b a )
   localparam logic [5:0] OP_NIP    = 6'h27;  // ( a b -- b )
   localparam logic [5:0] OP_CALLI  = 6'h28;  // ( pc -- ) call the address on the stack; with bit 14 set: jump to it
-  localparam logic [5:0] OP_LDC    = 6'h29;  // ( a -- code[a][15:0] ) constant tables and strings; a >= 0x7000: data RAM word a - 0x7000
+  localparam logic [5:0] OP_LDC    = 6'h29;  // ( a -- code[a][15:0] ) constant tables and strings; a >= 0x6000: spare bits of the picture memory, word a - 0x6000; a >= 0x7000: data RAM word a - 0x7000
   localparam logic [5:0] OP_LDE    = 6'h2B;  // ( e -- D[0x1000 + e*16 + aux[3:0]] ) entity field
   localparam logic [5:0] OP_STE    = 6'h2C;  // ( v e -- ) D[0x1000 + e*16 + aux[3:0]] = v
   localparam logic [5:0] OP_RND    = 6'h2D;  // ( -- r ) 16 random bits

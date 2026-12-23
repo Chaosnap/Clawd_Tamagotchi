@@ -64,7 +64,7 @@ So: align things to the 8 px grid, repeat middles, and look at the numbers the b
 
 ## Builder output
 
-`python3 tools/build_assets.py` writes `mem/gfx_b0..3.mem` (32 bits, 14 336 rows), `mem/world_b0..2.mem` (16 bits, 12 288 cells), always complete files padded with zeros, `mem/pal_rg.mem` and `mem/pal_b.mem` (64 base colours: {red, green} and blue), `mem/vidtab.mem` (1024 x 16 bits: 0..511 sub-palettes, 512..767 hill heights {near, far}, rest 0),
+`python3 tools/build_assets.py` writes `mem/gfx_b0..3.mem` (14 336 rows of 36 bits: one hex digit that belongs to the compiler, see PINCH.md, and 8 digits of pixels), `mem/world_b0..2.mem` (16 bits, 12 288 cells), always complete files padded with zeros, `mem/pal_rg.mem` and `mem/pal_b.mem` (64 base colours: {red, green} and blue), `mem/vidtab.mem` (1024 x 16 bits: 0..511 sub-palettes, 512..767 hill heights {near, far}, rest 0),
 `mem/life_forms.mem`, `game/gen/assets.pin` and preview sheets in `build/art/`. It fails when a limit is exceeded and prints the usage: tiles (limit 1023), graphics rows (limit 14336), sub-palettes (16 + 16), world words (limit 12288).
 
 `game/gen/assets.pin` contains

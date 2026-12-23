@@ -1,7 +1,6 @@
 // Simple dual-port RAM: one write port, one read port, one clock.
 // LAT = 1 or 2 clocks (2 uses the block RAM output register). A read of the
 // address being written returns the old word.
-`default_nettype none
 `include "mem_path.svh"
 module ram_sdp #(
   parameter int W     = 16,
@@ -41,4 +40,3 @@ module ram_sdp #(
     end
   endgenerate
 endmodule
-`default_nettype wire

@@ -104,6 +104,15 @@ func stamp(m, tx, ty, t, w, h, tw) {   // w x h tiles of a tile set that is tw t
   var i, j, c = cell(m, tx, ty);
   for (j = 0; j < h; j++) { for (i = 0; i < w; i++) WORLD[c + i] = t ? t + j * tw + i : 0; c += lo(MAPTAB[m].dim); }
 }
+// ---------------------------------------------------------------- the cellular automaton (rtl/engines/ca_engine.sv): sandbox game, and the glass tank in the lab
+table GRAINS = {                       // two colours for each material; the first one belongs to the rubber
+  C_ROSE, C_STEEL | C_SLATE << 6, C_SAND | C_TAN << 6, C_AZURE | C_BLUE << 6, C_OCHRE | C_BARK << 6, C_GLOW_R | C_GOLD << 6, C_GLOW_Y | C_GLOW_R << 6, C_SLATE | C_COAL << 6,
+  C_FOG | C_SILVER << 6, C_LEAF | C_SAGE << 6, C_WOOD | C_BARK << 6, C_ICE | C_PALE << 6, C_GLOW_G | C_MINT << 6, C_RED | C_SLATE << 6, C_LEMON | C_MOSS << 6, C_FOAM | C_TEAL << 6,
+};
+func pane(x, y, w, h, m) { CAX = x; CAY = y; CAW = w; CAH = h; CAMAT = m; CACMD = 1; }                        // a rectangle; m = material | probability << 8
+func aquarium() {                      // the small tank: 24 x 22 cells with a glass wall around them, a few of them alive
+  CACMD = 3; pane(59, 39, 26, 24, 0xFF00 | CM_WALL); pane(60, 40, 24, 22, 0xFF00); pane(60, 40, 24, 22, 50 << 8 | CM_SAND);
+}
 func start_up() {                      // memories that keep their contents when the reset button is pressed
   var i;
   for (i = 0; i < 1024; i++) poke(0x1000 + i, 0);
@@ -111,7 +120,8 @@ func start_up() {                      // memories that keep their contents when
   for (i = 0; i < 48; i++) poke(0x19A0 + i, 0);
   for (i = 0; i < 64; i++) poke(0x1880 + i, ldc(PTYPES + i));
   for (i = 0; i < 16; i++) { MAPTAB[i].base = ldc(MAPS + i * 8); MAPTAB[i].dim = ldc(MAPS + i * 8 + 1); }
-  PCMD = 1; LCLEAR = 8; CACMD = 3;
+  for (i = 0; i < 16; i++) MATCOL[i] = ldc(GRAINS + i);
+  PCMD = 1; LCLEAR = 8; aquarium();
   SYS_WATER_LO = T_WATER & 0x3FF; SYS_WATER_HI = (T_WATER & 0x3FF) + 7;
   SYS_LADDER_LO = T_LADDER & 0x3FF; SYS_LADDER_HI = T_LADDER & 0x3FF;
 }

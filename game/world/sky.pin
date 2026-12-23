@@ -78,6 +78,7 @@ func daylight(m) {                                           // light level 0 is
       r = min(128, lamplit(mulq8(r, k), bright)); g = min(128, lamplit(mulq8(g, k), bright - (bright >> 3))); b = min(128, lamplit(mulq8(b, k), bright - (bright >> 2)));
     } else { r = bright >> 1; g = r; b = min(128, r + 10); }  // caves and games
   } else { r >>= 1; g >>= 1; b >>= 1; }
+  b = min(b, 124);                                           // (a lamp has a little less blue)
   for (i = 0; i < 4; i++) {
     LVL[i].mul_rg = r + (128 - r) * i / 3 << 8 | g + (128 - g) * i / 3;
     LVL[i].mul_b = b + (124 - b) * i / 3;
@@ -91,7 +92,9 @@ func air_at(p) { return air[p - day * 24 - hour() & 31]; }
 func weather() {                                             // once an hour
   var i, k, p, a, wet, c = SEA + rndn(12);
   wind = clamp(wind + rr(-3, 3) + (6 - wind >> 3), -4, 16);
-  if (!rndn(14)) { a = rr(120, 240); for (k = -3; k <= 3; k++) { i = c + k - day * 24 - hour() & 31; air[i] = min(255, lo(air[i]) + a * (4 - abs(k)) / 4) | air[i] & 256; } }
+  if (!rndn(14) || gadgets & 1 << G_RAIN && hour() == 20) {
+    a = rr(120, 240); if (gadgets & 1 << G_RAIN && hour() == 20) { a = 250; c = HOME - rr(6, 8); }                    // his rain caller hums in the evening: rain for the garden before he gets up
+    for (k = -3; k <= 3; k++) { i = c + k - day * 24 - hour() & 31; air[i] = min(255, lo(air[i]) + a * (4 - abs(k)) / 4) | air[i] & 256; } }
   for (i = 0; i < 32; i++) {
     p = i + day * 24 + hour() & 31;
     a = lo(air[i]); wet = air[i] >> 8;

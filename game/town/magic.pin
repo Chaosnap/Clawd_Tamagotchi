@@ -36,13 +36,14 @@ func trick() {                                                // the X key
 }
 func conjure(k) { burst(P_MAGIC, FX_MAGIC, p_x, p_y - 10, 40); spawn(TH_SPELL, spell, k); }
 func unspell() { h_big = 0; h_ghost = 0; LIGHT[7].ctl = 0; calm(P_MAGIC); }
+func shine(x, y, r) { LIGHT[7].x = x; LIGHT[7].y = y; LIGHT[7].ctl = 0x8000 | r | 6 << 8; }
 func spell(k) {
   var i, x, y;
   unspell();
   switch (k) {
     case 0: for (i = 0; i < 1800; i++) {                      // a light that follows him for a minute
       x = p_x + (h_left ? 14 : -14); y = head_y - 8 + (sin8(i * 4) >> 5);
-      LIGHT[7].x = x; LIGHT[7].y = y; LIGHT[7].ctl = 0x8000 | 62 | 6 << 8;
+      shine(x, y, 62);
       emit(P_MAGIC, FX_GLOW, x, y, 40, 0); EMIT[P_MAGIC].size = 0x0202; wait(1);
     }
     case 1: { x = rain ? 0 : 255 | 256; for (i = 0; i < 32; i++) air[i] = x; cloud = x ? 200 : 0; }
@@ -57,7 +58,7 @@ func spell(k) {
     }
     case 7: for (i = 0; i < 9; i++) {
       x = VID_CAMX + rr(20, 140); y = VID_CAMY + rr(10, 40);
-      burst(P_MAGIC, FX_CONFETTI, x, y, 40); EMIT[P_MAGIC].vel = 0; EMIT[P_MAGIC].spread = 0x466; flash = 40; wait(rr(8, 24));
+      shine(p_x, p_y - 12, rr(44, 70)); burst(P_MAGIC, FX_CONFETTI, x, y, 40); EMIT[P_MAGIC].vel = 0; EMIT[P_MAGIC].spread = 0x466; flash = 40; wait(rr(8, 24));
     }
     default: { warp = 1; for (i = 0; i < 240; i++) { VID_AMBIENT = 0; wait(1); } warp = 0; }                               // four hours in eight seconds
   }

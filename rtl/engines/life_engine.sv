@@ -1,6 +1,5 @@
 // Artificial life: a few hundred small creatures with genomes that wander, school, follow lights, graze,
 // breed and starve, on every map at once. HARDWARE.md section 9; tb/ref/life.py is the reference model.
-`default_nettype none
 module life_engine
   import clawd_pkg::*;
   import regs_pkg::*;
@@ -601,4 +600,3 @@ module life_engine
   end
   wire unused_l = &{1'b0, view.cam_x, view.cam_y, glow[15:2], ls_x[15:11], ls_y[15:10], lq_x[15:11], lq_y[15:10], lq_sel[3:0]};
 endmodule
-`default_nettype wire

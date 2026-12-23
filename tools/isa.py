@@ -18,8 +18,8 @@ written ( before -- after ) with the top of stack (TOS) on the right.
    1  1  0 [       addr15        ]   CALL
    1  1  1 [r][  op6  ][  aux8   ]   ALU group; r = return after the operation
 
-Programs and constants may lie anywhere below 0x7000; LDC addresses 0x7000..0x7FFF
-read the data RAM instead, so that tables and strings can live wherever there is room.
+Programs lie below 0x6000. LDC addresses 0x6000..0x67FF read the spare bits of the picture memory
+and 0x7000..0x7FFF the data RAM, so that tables and strings can live wherever there is room.
 """
 import math
 import os
@@ -38,6 +38,8 @@ MOP = dict(LDG=0, STG=1, LDX=2, STX=3, TLS=4, ADDI=5, ANDI=6, CMPI=7)
 # TLS sub-operations: instr[12:10]; instr[9:6] = signed increment (INCL) or value (SETL), instr[5:0] = slot;
 # CLRG and ONEG write 0 and 1 to the global word instr[9:0]
 TLSOP = dict(LDL=0, STL=1, TEE=2, INCL=3, SETL=4, CLRG=5, ONEG=6)
+LDC_SPARE = 0x6000  # from here on LDC reads the spare bits of the picture memory (rtl/video/compositor_gfx.sv):
+SPARE_WORDS = 2048  # words of 16 bits; the next 2048 have only 12 bits and are not used
 LDC_DATA = 0x7000   # from here on LDC reads the data RAM
 SEGMENT = 0x4000    # JZ and JNZ cannot cross a multiple of this
 
@@ -84,7 +86,7 @@ ALU = {
     "OVER":  (0x26, 2, 3, False, "( a b -- a b a )"),
     "NIP":   (0x27, 2, 1, False, "( a b -- b )"),
     "CALLI": (0x28, 1, 0, False, "( pc -- ) call the address on the stack; with bit 14 set: jump to it"),
-    "LDC":   (0x29, 1, 1, False, "( a -- code[a][15:0] ) constant tables and strings; a >= 0x7000: data RAM word a - 0x7000"),
+    "LDC":   (0x29, 1, 1, False, "( a -- code[a][15:0] ) constant tables and strings; a >= 0x6000: spare bits of the picture memory, word a - 0x6000; a >= 0x7000: data RAM word a - 0x7000"),
     "LDE":   (0x2B, 1, 1, True,  "( e -- D[0x1000 + e*16 + aux[3:0]] ) entity field"),
     "STE":   (0x2C, 2, 0, True,  "( v e -- ) D[0x1000 + e*16 + aux[3:0]] = v"),
     "RND":   (0x2D, 0, 1, False, "( -- r ) 16 random bits"),

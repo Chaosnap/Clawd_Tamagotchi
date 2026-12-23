@@ -3,7 +3,6 @@
 // A frame: walk through the palette and send the colours that have changed, let the terminal scroll
 // its own content, then row by row compare (term_engine_row) and send the cells that differ.
 // Between frames it opens and closes sessions and asks the terminal whether it is still there.
-`default_nettype none
 module term_engine
   import clawd_pkg::*;
   import regs_pkg::*;
@@ -91,7 +90,7 @@ module term_engine
     .org_r, .org_c, .bb_addr, .bb_data, .rd_col(c), .rd_send, .rd_cell(cell_q));
 
   // direct colours only: palette entries that got a new colour in this frame
-  logic        mask_we, mask_d, mask_a, mask_b, want;
+  logic        mask_we, mask_d, mask_a, mask_b, want, direct_q;
   logic [15:0] ma;
   assign want     = force_all || pal_dirty || (deep && pal_diff) || (scrub && pal_addr[7:3] == scrub_row[4:0]);
   assign mask_we  = state == S_PAL && w == 3'd2;
@@ -140,7 +139,7 @@ module term_engine
   assign long_b = nb[7:4] != 4'hC;
 
   // ----------------------------------------------------------------- the session
-  logic        start_p, detach_p, resync_p, beat_p, force_p, direct_q, osc;
+  logic        start_p, detach_p, resync_p, beat_p, force_p, osc;
   logic [5:0]  frame_no, i;
   logic [8:0]  ox;
   logic [7:0]  oy;
@@ -503,4 +502,3 @@ module term_engine
     end
   end
 endmodule
-`default_nettype wire

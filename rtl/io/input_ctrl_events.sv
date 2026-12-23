@@ -2,7 +2,6 @@
 // queued per clock, into a 16-entry FIFO that scripts read.
 // Source 0 (keys) is queued at once; the others wait as pending flags, and their
 // code inputs must stay valid until the next event of the same source.
-`default_nettype none
 module input_ctrl_events #(
   parameter int N = 8
 ) (
@@ -48,4 +47,3 @@ module input_ctrl_events #(
     end
   end
 endmodule
-`default_nettype wire

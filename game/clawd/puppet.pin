@@ -123,6 +123,9 @@ func puppet() {
       ENT[E_EMOTE].flags = h_et < 8 && h_et & 1 ? 0 : EF_ACTIVE;
     } else ENT[E_EMOTE].flags = 0;
     hand_x = p_x + (h_left ? -hand_x : hand_x); hand_y = p_y - hand_y;
+    if (scene == SC_LIFE && (!h_act || h_act == ACT_WALK)) {  // the lantern that he has built
+      LIGHT[0].x = p_x; LIGHT[0].y = p_y - 12; LIGHT[0].ctl = gadgets & 1 << G_LANTERN && night && view > M_SHOP ? 0x8000 | 44 | 6 << 8 | 1 << 12 : 0;
+    }
     wait(1);
   }
 }
