@@ -4,7 +4,7 @@ All graphics are drawn for this project, as Python code and ASCII pixel maps, an
 
 ## The hero: 小克, the Claude crab
 
-The standing frame is fixed and may not be changed. Poses, expressions and costumes follow the Clawd animations of *Clawd on Desk* (with the artist's permission, see `NOTICE.md`). It is this 12 x 8 grid drawn at double size, 24 x 16 pixels, flat colour `CRAB` (#d97857), eyes `INK`:
+The standing frame is fixed and may not be changed. Poses, expressions and costumes are inspired by the Clawd animations of *Clawd on Desk* (see `NOTICE.md`). It is this 12 x 8 grid drawn at double size, 24 x 16 pixels, flat colour `CRAB` (#d97857), eyes `INK`:
 
 ```
 ..########..      two-unit arms on both sides of rows 2 and 3

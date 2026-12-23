@@ -130,5 +130,5 @@ vivado -mode batch -source vivado/build.tcl -tclargs tag=mine                   
 
 Clawd 是 Anthropic 的角色。这是一个非官方、非商业的同人项目，与 Anthropic 没有关系，也没有得到其认可。
 
-主角的姿势、表情和服装改编自 **鹿鹿（[@rullerzhou-afk](https://github.com/rullerzhou-afk)）** 的 [Clawd on Desk](https://github.com/rullerzhou-afk/clawd-on-desk)，已通过邮件得到作者许可，并重新画成 24×16 像素的精灵。
+主角的姿势、表情和服装灵感来源于 **鹿鹿（[@rullerzhou-afk](https://github.com/rullerzhou-afk)）** 的 [Clawd on Desk](https://github.com/rullerzhou-afk/clawd-on-desk)。
 原作的一切权利归原权利人所有，不得用于商业用途。其余内容都是为这个游戏制作的。详见 [`NOTICE.md`](NOTICE.md)。

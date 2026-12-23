@@ -125,7 +125,8 @@ def main():
     a = p.parse_args()
     if a.window:
         kitty = next((k for k in ("/Applications/kitty.app/Contents/MacOS/kitty", "/usr/bin/kitty", "/usr/local/bin/kitty", "/opt/homebrew/bin/kitty") if os.path.exists(k)), "kitty")
-        opts = [f"font_size={a.size}", "remember_window_size=no", f"initial_window_width={COLS}c", f"initial_window_height={ROWS}c", "window_padding_width=0", "placement_strategy=center"]
+        opts = [f"font_size={a.size}", "remember_window_size=no", f"initial_window_width={COLS}c", f"initial_window_height={ROWS}c", "window_padding_width=0", "window_margin_width=0", "placement_strategy=center",
+                "background_opacity=1"]                       # for this window only, kitty.conf stays as it is
         args = [x for o in opts for x in ("-o", o)] + [sys.executable, os.path.abspath(__file__), "--stay"] + ([a.device] if a.device else []) + (["--baud", str(a.baud)] if a.baud else [])
         os.execvp(kitty, [kitty, *args])
     if not sys.stdin.isatty() or not sys.stdout.isatty():

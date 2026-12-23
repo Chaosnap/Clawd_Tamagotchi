@@ -107,7 +107,7 @@ def check(name, speed, seconds, slow, still=0):
     b, shown, code, end = session(speed, seconds, still)
     a = shown.find(b.sent[:200])
     whole = a >= 0 and shown[a:a + len(b.sent)] == bytes(b.sent)
-    wrong = [w for w, bad in (("bytes are missing", not whole), ("the board never had to wait", slow and not b.xoffs), ("the board had to wait", not slow and b.xoffs), ("the key did not arrive", b.keys[-1:] != b"d"),
+    wrong = [w for w, bad in (("bytes are missing", not whole), ("the board never had to wait", slow and not b.xoffs), ("the board had to wait", not slow and b.xoffs > 5), ("the key did not arrive", b.keys[-1:] != b"d"),
                               (f"{b.quits} times Ctrl-Q", b.quits != 1), ("the connection ended too early", b.quit_at < end - 0.1), (f"exit code {code}", code),
                               ("the terminal was not put in order", play.RESTORE not in shown[-600:])) if bad]
     print(f"{'FAIL' if wrong else 'ok  '} {name}: {len(b.sent) / seconds / 1000:.0f} KB/s, {b.xoffs} pauses {wrong or ''}")

@@ -2,7 +2,7 @@
 
 Standing with open eyes and his arms out he is exactly the reference drawing given for this project (a grid of 12 x 8 squares) at
 double size; that must not be changed, and every other picture is built from the same body.
-Poses, expressions and costumes are adapted, with the artist's permission, from the Clawd animations of
+Poses, expressions and costumes are inspired by the Clawd animations of
 "Clawd on Desk" by 鹿鹿 (@rullerzhou-afk), https://github.com/rullerzhou-afk/clawd-on-desk. See NOTICE.md.
 
 He is a paper doll. Body, clothes, eyes, arms, hat and tools are entities of their own, so every body can wear every expression and

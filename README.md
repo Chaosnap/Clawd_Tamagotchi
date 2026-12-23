@@ -127,5 +127,4 @@ Clock, number of particles and creatures and the size of the memories are option
 
 Clawd is a character of Anthropic. This is an unofficial, non-commercial fan project, not affiliated with or endorsed by Anthropic.
 
-Poses, expressions and costumes of the hero are adapted from [Clawd on Desk](https://github.com/rullerzhou-afk/clawd-on-desk) by **鹿鹿 ([@rullerzhou-afk](https://github.com/rullerzhou-afk))**, with the artist's kind permission by e-mail, and were redrawn
-for a sprite of 24 x 16 pixels. All rights in the originals stay with their holders; they may not be used commercially. Everything else was made for this game. Details: [`NOTICE.md`](NOTICE.md).
+Poses, expressions and costumes of the hero are inspired by [Clawd on Desk](https://github.com/rullerzhou-afk/clawd-on-desk) by **鹿鹿 ([@rullerzhou-afk](https://github.com/rullerzhou-afk))**. All rights in the originals stay with their holders; they may not be used commercially. Everything else was made for this game. Details: [`NOTICE.md`](NOTICE.md).
