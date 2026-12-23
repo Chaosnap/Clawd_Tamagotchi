@@ -111,7 +111,7 @@ func decorate() {                                             // from the menu: 
   hide(E_UI, 16); shut(W_BOX); shut(W_PAGE);
   if (k < 0) { ui_drop(); return; }
   s = FURN[k * 3];
-  while (1) {
+  while (manual) {
     box(E_UI, x * 8, y * 8, (s & 15) * 8, (s >> 4) * 8, SYS_TICK & 8 ? C_GLOW_Y : C_CRAB_L); ENT[E_UI].flags |= EF_GHOST;
     wait(1); pad = INP_PADP;
     x = clamp(x + (pad >> 1 & 1) - (pad & 1), 0, 20 - (s & 15)); y = clamp(y + (pad >> 3 & 1) - (pad >> 2 & 1), 2, 11);

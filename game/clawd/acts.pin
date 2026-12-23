@@ -134,7 +134,7 @@ func act_rack() {
       puts(c, GAUGES[i], ST_TEXT); num(c + 26, n, ST_KEY << 12);
       bar_paper(c + 34, i == 0 ? n * 31 : i == 1 ? n * 2 : i == 2 ? n * 3 : i == 3 ? n * 33 : i == 4 ? n * 5 : i == 5 ? n : min(n, 1000));
     }
-  } while (!await(8));
+  } while (!await(8) && manual);                              // nobody looks any more? Then he has other things to do
   ui_drop();
 }
 func bar_paper(c, v) { fill(c, min(v >> 5, 48), ST_NAME << 12 | '█'); }
@@ -152,7 +152,7 @@ func act_scope() {                                            // a live picture 
       for (x = 1; x < 94; x++) TEXT[TX_BOX + 96 * (8 - k) + x] = TEXT[TX_BOX + 96 * (8 - k) + x + 1];
       TEXT[TX_BOX + 96 * (8 - k) + 94] = ST_CODE << 12 | WAVE[clamp(v, 0, 8)]; v -= 8;
     }
-  } while (!await(2));
+  } while (!await(2) && manual);
   cheer(30); ui_drop();
 }
 
@@ -227,7 +227,7 @@ func timing(s) {                                              // a marker runs o
   var x = 0, d = 2, k, hit = 0, w = 44;
   if (!manual) return rndn(100) < 40 + skill[SKILL_COOK] ? 2 : 1;
   ui_take(); window(W_EXTRA, 58, 10, w, 2, TX_EXTRA);
-  while (hurry < 200) {
+  while (manual) {
     fill(TX_EXTRA, w * 2, ST_NOTE << 12 | ' '); fmt(TX_EXTRA + 1, s, ST_NOTE, 0);
     for (k = 0; k < w; k++) TEXT[TX_EXTRA + w + k] = (k == x ? ST_SEL << 12 | '█' : abs(k - 31) < 3 ? ST_GOLD << 12 | '█' : abs(k - 31) < 8 ? ST_HUD << 12 | '▓' : ST_NOTE << 12 | '░');
     wait(1); hit = INP_PADP & (PB_A | PB_B);
