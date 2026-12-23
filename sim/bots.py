@@ -566,7 +566,20 @@ def spots():
 
 
 def hour_for(a):
-    return 1320 if a in ("ACT_OWL", "ACT_SLEEP") else 660
+    return 1320 if a in ("ACT_OWL", "ACT_SLEEP") else 540 if a == "ACT_TALK" else 660
+
+
+def reach(c, a, m, x):
+    """stands where this can be done, or says no. Berries grow on other bushes every day, and at night the owl himself sits in his tree"""
+    want = {"ACT_TALK": ["OTTO"], "ACT_OWL": ["HOOT"]}.get(a, [])
+    want = [64 + c.const(n) for n in want] + [c.const(a)]
+    for x in (40, 264, 496, 680) if a == "ACT_GATHER" else (x,):
+        c.place(m, x)
+        for _ in range(4 if a == "ACT_GATHER" else 40):       # somebody else may stand there first
+            if c.peek("near") in want:
+                return True
+            c.tick(10)
+    return False
 
 
 def hand(name, part, parts=8):
@@ -575,8 +588,9 @@ def hand(name, part, parts=8):
     bad, took = [], []
     for a, m, x in spots()[part::parts]:
         c.do(f"poke minute {hour_for(a)}; poke bag[IT_FRAGMENT] 4; poke coins 200; poke food 600; poke rest 700")
-        c.place(m, x)
-        c.do(f"until near == {a} 400")
+        if not reach(c, a, m, x):
+            bad.append(f"{a}: he does not get there, near is {c.peek('near')}")
+            continue
         c.tap("space", 3)
         calm = n = game = 0
         while calm < 4 and n < 150:
@@ -636,6 +650,70 @@ def alone(name, part, parts=12):
             bad.append(f"{a}: began after {t} (did {sorted(other)}), took {n} ticks, panel {ui}, scene {cy}, y {y >> 5}")
             c.shot(f"{name}_{a}")
     return c.end(not bad, "; ".join(bad) or f"{len(took)} activities, the longest {max(took)}")
+
+
+def free(c):
+    """whatever he does: enough of it, he waits for orders again"""
+    c.do("key left 2; ticks 4")
+    for _ in range(90):
+        if c.peek("scene", "ui_by", "h_act", "go_m") == [1, 0, 0, 0]:
+            return True
+        c.tap("x", 3)
+        c.tick(6)
+    return False
+
+
+def asked(c):
+    """until a page waits for an answer or a game has begun, but not for ever"""
+    c.tick(12)
+    for _ in range(14):
+        scene, ui = c.peek("scene", "ui_by")
+        if ui or scene == 2:
+            break
+        c.tick(10)
+    c.tick(12)
+
+
+def leave(name, part, parts=14):
+    """somebody begins something and goes away in the middle of it: no page, no bar and no game may wait for ever, he has a life of his own"""
+    c = Chip(name)
+    bad, took = [], []
+    for a, m, x in (spots() + [("ACT_TALK", c.const("M_RIVER"), 122)] + [(f"menu {k}", 0, 84) for k in range(7)])[part::parts]:      # Otto stands on the pier all morning
+        own = -1 if a.startswith("menu") else c.const(a)
+        for deep in range(2 if a == "ACT_PUZZLE" else 4):     # so many pages are answered first (a puzzle has only one, and is slow to simulate)
+            if not free(c):
+                bad.append(f"{a}: he is not free before page {deep}")
+                break
+            c.do(f"poke minute {hour_for(a)}; poke coins 200; poke food 600; poke rest 700; " + "; ".join(f"poke bag[IT_{i}] 5" for i in ("FRAGMENT", "EGG", "WHEAT", "COPPER")))
+            if own < 0:
+                c.place(m, x)
+                c.do("key tab 3; until ui_by != 0 60; ticks 8" + "; key down 2; ticks 3" * int(a[5:]))
+            elif not reach(c, a, m, x):
+                bad.append(f"{a}: he does not get there, near is {c.peek('near')}")
+                break
+            c.tap("space", 3)
+            for _ in range(deep):
+                asked(c)
+                c.tap("space", 3)
+            asked(c)
+            scene, ui, act = c.peek("scene", "ui_by", "h_act")
+            if scene == 1 and not ui and (deep or act != own):
+                break                                         # nothing that waits for an answer
+            c.do("poke idle 1195")
+            n = 0
+            while n < 1700:
+                c.do("ticks 10; poke warp 1" if a == "ACT_SLEEP" else "ticks 10")
+                n += 10
+                scene, ui, act = c.peek("scene", "ui_by", "h_act")
+                if scene == 1 and not ui and act != own:
+                    break
+            else:
+                bad.append(f"{a}, page {deep}: scene, panel, activity {(scene, ui, act)} after {n} ticks without anybody")
+                c.shot(f"{name}_{a.replace(' ', '')}_{deep}")
+            took.append((n, a, deep))
+            if VERBOSE:
+                print(f"  {name} {a} page {deep}: {n} ticks ({time.time() - c.t:.0f} s)", flush=True)
+    return c.end(not bad, "; ".join(bad) or f"{len(took)} times left alone, at most {max(took)}")
 
 
 def walk(c, m, x=None):
@@ -870,7 +948,8 @@ BOTS = {
     "tank_moss": tank, "tank_steam": lambda n: tank(n, 1), "tank_fire": lambda n: tank(n, 2), "tank_smoke": lambda n: tank(n, 3),
     "fishing": fishing, "fishing_slow": lambda n: fishing(n, 2600, 8), "mine": mine, "says": says, "thunder": thunder, "owl": owl, "door": door, "rain_caller": rain_caller, **{f"tour_{k}": (lambda n: tour(n, int(n[-1]))) for k in range(4)},
     "first_day_0": lambda n: first_day(n, 0), "first_day_1": lambda n: first_day(n, 1),
-    **{f"hand_{k}": (lambda n: hand(n, int(n[-1]))) for k in range(8)}, **{f"alone_{k:02}": (lambda n: alone(n, int(n[-2:]))) for k in range(12)}, **{k: (lambda n: event(n, *EVENTS[n])) for k in EVENTS},
+    **{f"hand_{k}": (lambda n: hand(n, int(n[-1]))) for k in range(8)}, **{f"leave_{k:02}": (lambda n: leave(n, int(n[-2:]))) for k in range(14)},
+    **{f"alone_{k:02}": (lambda n: alone(n, int(n[-2:]))) for k in range(12)}, **{k: (lambda n: event(n, *EVENTS[n])) for k in EVENTS},
     **{k: scene for k in SCENES}, "life_a": lambda n: life(n, 13, 0), "life_b": lambda n: life(n, 17, 1), "life_c": lambda n: life(n, 29, 1), "life_d": lambda n: life(n, 43, 1),
     **{f"soak_{k}": (lambda n: soak(n, 7 + 10 * int(n[-1]))) for k in range(6)},
 }
