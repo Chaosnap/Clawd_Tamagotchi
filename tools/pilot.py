@@ -601,7 +601,7 @@ class Pilot:
         return ((cols[0] + cols[-1]) // 2, rows[-1] + 1) if cols else None
 
     def mine(self, ticks):
-        """Silicon Miner: digs towards what glitters beside him, else down, and along where the rock does not give way; stops when he sees lava"""
+        """Silicon Miner: digs towards what glitters beside him, else down, and along where the rock does not give way or the lava comes near"""
         end, t, deep, along, since = self.now() + ticks, 0, 0, self.now() + 70, self.now()
         way = "right"
         while self.game() == MINE and self.now() < end and not self.panel():
@@ -613,11 +613,12 @@ class Pilot:
             at = self.him() if t % 4 == 0 else None
             if at:
                 x, y = at
-                if sum(self.eyes.pix(a, b) == GLOW_R for b in range(y, min(96, y + 40), 2) for a in range(2, 158, 2)) > 40:
-                    break
+                if sum(self.eyes.pix(a, b) == GLOW_R for b in range(y, min(96, y + 24), 2) for a in range(2, 158, 2)) > 40:
+                    break                                      # he has fallen deeper than he wanted to
                 ores = [(a + b) / 2 - x for a, b in self.lumps((CRAB_M, AZURE, WHITE, LEMON, GOLD, GLOW_R, GLOW_C), range(max(0, y - 15), min(96, y)), max(1, x - 60), min(159, x + 60), 2, 2)]
                 ores = [d for d in ores if abs(d) > 15]        # nearer than that is his own shadow, or already under the pick
-                way = "right" if now < along else "down" if not ores else "right" if min(ores, key=abs) > 0 else "left"
+                down = "down" if (m or 0) < 33 else "right"    # the lava stands at 44 metres
+                way = "right" if now < along else down if not ores else "right" if min(ores, key=abs) > 0 else "left"
             self.hold("space", way)
             self.tick()
             t += 1
