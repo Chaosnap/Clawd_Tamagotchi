@@ -1,6 +1,6 @@
 # The game scripts
 
-Everything that is a decision lives in `game/`: 4,000 lines of Pinch ([language](PINCH.md)), one program for 32 hardware threads.
+Everything that is a decision lives in `game/`: 3,400 lines of Pinch ([language](PINCH.md)), one program for 32 hardware threads.
 This page says who owns what, so that a new neighbour, thing or game finds its place. What the player sees is described in [`../GAME_DESIGN.md`](../GAME_DESIGN.md).
 
 ## Files

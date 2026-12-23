@@ -87,10 +87,10 @@ Vivado 2025.2 布局布线之后，器件 xc7a35ticsg324-1L。更多见[性能�
 
 | | |
 |---|---|
-| 逻辑 | 20 800 个 LUT 用了 15 682（75%），触发器 11 354（27%），DSP 90 个用了 15 个 |
+| 逻辑 | 20 800 个 LUT 用了 15 712（76%），触发器 11 387（27%），DSP 90 个用了 15 个 |
 | 块 RAM | 50 个用了 48.5（97%）：美术 14，脚本 13，画面缓冲 8，地图 6，其余在各引擎里 |
-| 时钟 | 80 MHz，余量 0.55 ns；同一份代码到 110 MHz 仍能收敛 |
-| 功耗 | 0.48 W（估计） |
+| 时钟 | 80 MHz，余量 1.24 ns；同一份代码到 110 MHz 仍能收敛 |
+| 功耗 | 0.39 W（估计） |
 | 每秒模拟 30 次 | 最多 64 个带物理的实体，512 个粒子，384 只生物，15 360 格元胞，32 个线程 |
 | 负载 | 最忙的一个 tick 只用掉 11% 的时间：这颗芯片能以九倍速度运行这个世界 |
 | 这颗芯片的上限 | 改一个参数，粒子或生物可以加到 1 024 |
@@ -102,7 +102,7 @@ Vivado 2025.2 布局布线之后，器件 xc7a35ticsg324-1L。更多见[性能�
 python3 tools/build_assets.py && python3 tools/pinch.py game/main.pin --lang zh     # 美术和脚本 → mem/
 sim/lint.sh && tb/run.sh                                                            # lint，自检测试台（Verilator）
 sim/run.sh --lang zh -c "connect; ticks 90; key right 20; shot build/shots/a.png"   # 没有板子也能玩真正的 RTL
-python3 sim/bots.py --lang zh                                                       # 机器人玩每个小游戏、剧情和菜单
+python3 sim/bots.py --lang zh                                                       # 机器人玩每个小游戏，走遍每扇门和每个地点，试剧情和菜单
 vivado -mode batch -source vivado/build.tcl -tclargs tag=mine                       # 比特流和报告 → vivado/out/mine
 ```
 
@@ -112,7 +112,6 @@ vivado -mode batch -source vivado/build.tcl -tclargs tag=mine                   
 
 * 每个模块都有自检测试台，多数与 Python 参考模型逐值比较。编译器对照指令集模拟器测试，指令集模拟器再对照 RTL。
 * 机器人在仿真的芯片上玩通了所有小游戏、一直到结局的剧情、菜单和存档。仿真器像终端一样解码字节流，并与芯片内部的画面逐格比较。
-* Vivado 生成的网表与 RTL 并排仿真过，每个时钟的每个引脚都一致。
 * **还没有：真实的开发板和真实的终端。** 如果在那里表现不一样，欢迎提 issue。
 
 ## 目录

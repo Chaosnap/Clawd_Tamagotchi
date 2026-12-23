@@ -455,6 +455,9 @@ static bool command(const vector<string>& w) {
   else if (c == "show") { int e = every; every = 1; run_ticks(num(1, 2)); every = e; }
   else if (c == "fast") { held = true; run_ticks(num(1, 1)); held = false; }
   else if (c == "every") every = std::max(1, num(1, 1));
+#ifndef BOARD
+  else if (c == "minutes") for (u64 n = num(1, 1) * 60000ull; n; n--) { ms_left = 1; ms_next = cycles; for (int i = 0; i < 12; i++) step(); }
+#endif
   else if (c == "baud") { int b = num(1, 0); byte_time = b ? SLOT * 300 / b : 0; if (!b) while (!fifo.empty()) { if (reading) term.feed(fifo.front()); fifo.pop_front(); } }
   else if (c == "key") { key(w[1], 1); run_ticks(num(2, 2)); key(w[1], 3); run_ticks(1); }
   else if (c == "down") key(w[1], 1);

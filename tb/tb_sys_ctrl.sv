@@ -104,6 +104,13 @@ module tb_sys_ctrl;
     wrt(A_SYS_CMD, 16'h0008); repeat (5) @(posedge clk); if (!saw_detach) bad("detach command lost");
     connect = 1; @(negedge clk) connect = 0; rd(A_SYS_TERM, v); if (v != 16'h7) bad("connection flag");
     wrt(A_SYS_CMD, 16'h0004); rd(A_SYS_TERM, v); if (v != 16'h3) bad("connection flag not cleared");
+    // minutes since reset
+    @(negedge clk) rst = 1; @(negedge clk) rst = 0;
+    repeat (59999) begin @(negedge clk) ms = 1; @(negedge clk) ms = 0; end
+    rd(A_SYS_UPTIME, v); if (v != 0) bad("the first minute is too short");
+    @(negedge clk) ms = 1; @(negedge clk) ms = 0; rd(A_SYS_UPTIME, v); if (v != 1) bad("no minute after 60 000 ms");
+    repeat (120000) begin @(negedge clk) ms = 1; @(negedge clk) ms = 0; end
+    rd(A_SYS_UPTIME, v); if (v != 3) bad($sformatf("%0d minutes instead of 3", v));
     if (errors == 0) $display("PASS %0d ticks, %0d frames, phase order never violated", n_ent, n_comp);
     $finish;
   end

@@ -29,7 +29,7 @@ io SYS_CFG_PART @ 0x1419;  // R Number of particles built in
 io SYS_CFG_LIFE @ 0x141A;  // R Number of creatures built in
 io SYS_THR_LO @ 0x141B;  // R Live mask, threads 15..0
 io SYS_THR_HI @ 0x141C;  // R Live mask, threads 31..16
-io SYS_UPTIME @ 0x141D;  // R Seconds since reset, low 16 bits
+io SYS_UPTIME @ 0x141D;  // R Minutes since reset
 io SYS_GRAV @ 0x1430;  // RW Entity gravity, 1/32 px per tick^2
 io SYS_VMAX @ 0x1431;  // RW Terminal fall speed, 1/32 px per tick (must stay below 224)
 io SYS_FRIC @ 0x1432;  // RW Ground friction for FRICT entities, 1/32 px per tick^2

@@ -84,10 +84,10 @@ Vivado 2025.2, after routing, for the xc7a35ticsg324-1L. More in the [performanc
 
 | | |
 |---|---|
-| Logic | 15,682 of 20,800 LUTs (75 %), 11,354 flip-flops (27 %), 15 of 90 DSPs |
+| Logic | 15,712 of 20,800 LUTs (76 %), 11,387 flip-flops (27 %), 15 of 90 DSPs |
 | Block RAM | 48.5 of 50 (97 %): art 14, scripts 13, picture buffers 8, maps 6, the rest in the engines |
-| Clock | 80 MHz with 0.55 ns to spare; the same code still closes at 110 MHz |
-| Power | 0.48 W (estimate) |
+| Clock | 80 MHz with 1.24 ns to spare; the same code still closes at 110 MHz |
+| Power | 0.39 W (estimate) |
 | Simulated 30 times a second | up to 64 bodies with physics, 512 particles, 384 creatures, 15,360 cells, 32 threads |
 | Load | the busiest tick takes 11 % of its time: the chip could run this world nine times as fast |
 | Limits of this chip | 1,024 particles or 1,024 creatures instead, by changing one parameter |
@@ -99,7 +99,7 @@ Vivado 2025.2, after routing, for the xc7a35ticsg324-1L. More in the [performanc
 python3 tools/build_assets.py && python3 tools/pinch.py game/main.pin --lang en     # pictures and scripts → mem/
 sim/lint.sh && tb/run.sh                                                            # lint, self-checking testbenches (Verilator)
 sim/run.sh -c "connect; ticks 90; key right 20; shot build/shots/a.png"             # play the real RTL without a board
-python3 sim/bots.py --lang en                                                       # players for every game, the story and the menus
+python3 sim/bots.py --lang en                                                       # players for every game, every door and place, the story and the menus
 vivado -mode batch -source vivado/build.tcl -tclargs tag=mine                       # bitstream and reports → vivado/out/mine
 ```
 
@@ -109,7 +109,6 @@ Clock, number of particles and creatures and the size of the memories are option
 
 * Every module has a self-checking testbench; most compare each value with a reference model in Python. The compiler is tested against an instruction-set simulator, and that against the RTL.
 * Bots play all mini games, the story up to its ending, the menus and the saved games on the simulated chip. The simulator decodes the byte stream like a terminal and compares every cell with the chip's own picture.
-* The netlist that Vivado made was simulated side by side with the RTL; all pins agree at every clock.
 * **Not yet: the real board and a real terminal.** If something behaves differently there, please open an issue.
 
 ## Where things are

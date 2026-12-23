@@ -117,7 +117,7 @@ func gauge(k) {
     case 4: return SYS_TXRATE >> 6;
     case 5: return SYS_CYC_ENT + SYS_CYC_CPU + SYS_CYC_PART + SYS_CYC_LIFE + SYS_CYC_CA + SYS_CYC_COMP >> 6;
   }
-  return SYS_UPTIME / 60;
+  return SYS_UPTIME;
 }
 func act_rack() {
   var i, c, n;

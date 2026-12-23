@@ -118,7 +118,7 @@ func decorate() {                                             // from the menu: 
     if (pad & (PB_B | PB_MENU)) break;
     if (pad & PB_A) {
       i = piece_at(x, y);
-      if (i >= 0) { lock { attic += 1 << ((home[i] >> 10) - 1) * 2; home[i] = 0; } furnish(); }
+      if (i >= 0) { s = (home[i] >> 10) - 1; if (stored(s) == 3) note(T("That will not do.", "这可不行。"), 0); else lock { attic += 1 << s * 2; home[i] = 0; } furnish(); s = FURN[k * 3]; }      // room for three of a kind
       else if (stored(k)) {
         for (i = 0; i < HOMES && home[i]; i++) {}
         if (i < HOMES && !ENT[E_LOW + 7].flags) { lock { attic -= 1 << k * 2; home[i] = k + 1 << 10 | h_map * 240 + y * 20 + x; } furnish(); burst(P_UI, FX_DUST, x * 8 + 8, y * 8 + 14, 10); cheer(40); }

@@ -124,6 +124,7 @@ module sys_ctrl
   logic        cpu_run, scan_d;
   logic [15:0] frames, overrun, uptime, fps, txrate, dirty;
   logic [9:0]  ms_cnt;
+  logic [5:0]  sec_cnt;
   logic [15:0] fps_cnt;
   logic [19:0] tx_cnt;
   logic        conn_flag, sec;
@@ -172,7 +173,8 @@ module sys_ctrl
 
     if (ms) ms_cnt <= sec ? '0 : ms_cnt + 1'b1;
     if (sec) begin
-      uptime  <= uptime + 1'b1;
+      sec_cnt <= sec_cnt == 6'd59 ? '0 : sec_cnt + 1'b1;
+      if (sec_cnt == 6'd59) uptime <= uptime + 1'b1;
       fps     <= fps_cnt;
       txrate  <= tx_cnt[19:4];
       fps_cnt <= 16'(frame_done);
@@ -187,6 +189,7 @@ module sys_ctrl
       {frames, overrun, uptime, fps, txrate, dirty} <= '0;
       c_scan  <= '0;
       ms_cnt  <= '0;
+      sec_cnt <= '0;
       fps_cnt <= '0;
       tx_cnt  <= '0;
       cpu_run <= 1'b0;

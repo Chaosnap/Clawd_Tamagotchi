@@ -27,7 +27,7 @@ RATES = [2000000, 3000000, 1000000, 921600, 460800, 230400, 115200]
 IOSSIOSPEED = 0x80085402                                       # macOS: any rate, not only those of termios
 QUIT = re.compile(rb"\x11|\x1b\[(?:113|99)(?::\d*)*;(\d+)(?::1)?u|\x03")     # Ctrl-Q or Ctrl-C, plain or in kitty's protocol
 RESTORE = b"\x1b[0m\x1b[=0;1u\x1b[?2026l\x1b[?2048l\x1b[?1004l\x1b[?1006l\x1b[?1003l\x1b[?7h\x1b[?25h\x1b]104\x1b\\\x1b[?1049l"
-XON, XOFF = b"\x11", b"\x13"
+XOFF, HOLD, PAUSE = b"\x13", 24576, 0.05                       # the board waits up to 100 ms after an XOFF, then it goes on by itself
 
 
 def find():
@@ -79,7 +79,7 @@ def call(fd, rates):
 
 def bridge(fd, first):
     """copies both ways until Ctrl-Q; a slow terminal makes the board wait instead of losing bytes"""
-    out, waiting, stopped = queue.SimpleQueue(), [len(first)], 0.0
+    out, got, shown, again = queue.SimpleQueue(), len(first), [0], 0.0       # each counter is written by one thread only
     out.put(first)
 
     def painter():
@@ -90,7 +90,7 @@ def bridge(fd, first):
             while data:
                 n = os.write(1, data)
                 data = data[n:]
-                waiting[0] -= n
+                shown[0] += n
     t = threading.Thread(target=painter, daemon=True)
     t.start()
     leaving = 0.0
@@ -100,20 +100,17 @@ def bridge(fd, first):
             if not data:
                 raise ConnectionError
             if f == fd:
-                waiting[0] += len(data)
+                got += len(data)
                 out.put(data)
                 continue
             m = QUIT.search(data)
             if m and not leaving and (m[1] is None or int(m[1]) - 1 & 4):
                 leaving = time.time() + 0.4                    # the board says good-bye and puts the terminal in order
-                data = b"\x11"
+                data = b"\x1b[113;5u"                          # not the plain code: a board that waits would take it for XON
             os.write(fd, data)
-        if waiting[0] > 49152 and time.time() - stopped > 0.05:
+        if got - shown[0] > HOLD and time.time() > again and not leaving:      # never an XON: it has the code of Ctrl-Q, and would be one if the board has gone on already
             os.write(fd, XOFF)
-            stopped = time.time()
-        elif stopped and waiting[0] < 8192:
-            os.write(fd, XON)
-            stopped = 0.0
+            again = time.time() + PAUSE
     out.put(None)
     t.join(2)
 
@@ -124,11 +121,12 @@ def main():
     p.add_argument("--baud", type=int, default=0, help="only this rate (default: 2 000 000, then others)")
     p.add_argument("--window", action="store_true", help="play in a new kitty window of 160 x 50 cells")
     p.add_argument("--size", type=float, default=9, help="font size of that window")
+    p.add_argument("--stay", action="store_true", help=argparse.SUPPRESS)
     a = p.parse_args()
     if a.window:
         kitty = next((k for k in ("/Applications/kitty.app/Contents/MacOS/kitty", "/usr/bin/kitty", "/usr/local/bin/kitty", "/opt/homebrew/bin/kitty") if os.path.exists(k)), "kitty")
         opts = [f"font_size={a.size}", "remember_window_size=no", f"initial_window_width={COLS}c", f"initial_window_height={ROWS}c", "window_padding_width=0", "placement_strategy=center"]
-        args = [x for o in opts for x in ("-o", o)] + [sys.executable, os.path.abspath(__file__)] + ([a.device] if a.device else []) + (["--baud", str(a.baud)] if a.baud else [])
+        args = [x for o in opts for x in ("-o", o)] + [sys.executable, os.path.abspath(__file__), "--stay"] + ([a.device] if a.device else []) + (["--baud", str(a.baud)] if a.baud else [])
         os.execvp(kitty, [kitty, *args])
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         sys.exit("This needs a terminal.")
@@ -164,5 +162,19 @@ def main():
     return int(lost)
 
 
+def run():
+    try:
+        end = main()
+    except KeyboardInterrupt:
+        end = 130
+    except SystemExit as e:
+        end = e.code
+    if end and "--stay" in sys.argv:                          # a window of its own would be gone before anybody can read why
+        print(end if isinstance(end, str) else "", "\n\nReturn closes this window.", flush=True)
+        sys.stdin.readline()
+        end = 1
+    return end
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run())

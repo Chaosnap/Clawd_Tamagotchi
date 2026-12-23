@@ -96,7 +96,7 @@ func board() {
         case EV_LONG: if (k == 2 && !hands) theme = theme + 1 & 3;
         case EV_CLICK: if (scene == SC_LIFE && !ui_by && abs(INP_MX + VID_CAMX - p_x) < 12) finger(0);                         // the mouse strokes him
         case EV_COMBO: if (k == 9) to_save(); else if (k == 6) if (scene == SC_GAME) stop = 1; else says();
-        case EV_CONN: if (!k) left = SYS_UPTIME; else if (!want_title && scene == SC_LIFE && SYS_UPTIME - left > 60) note(T("Welcome back! % minutes went by in here.", "欢迎回来！这里又过了 % 分钟。"), (SYS_UPTIME - left) / 60);
+        case EV_CONN: if (!k) left = SYS_UPTIME; else if (!want_title && scene == SC_LIFE && geu(SYS_UPTIME - left, 2)) note(T("Welcome back! % minutes went by in here.", "欢迎回来！这里又过了 % 分钟。"), SYS_UPTIME - left);
       }
       e = INP_EVT;
     }

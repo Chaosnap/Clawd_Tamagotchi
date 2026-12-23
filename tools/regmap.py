@@ -85,7 +85,7 @@ REGS = [
     ("SYS", 26, "CFG_LIFE",  "R",  0, "Number of creatures built in"),
     ("SYS", 27, "THR_LO",    "R",  0, "Live mask, threads 15..0"),
     ("SYS", 28, "THR_HI",    "R",  0, "Live mask, threads 31..16"),
-    ("SYS", 29, "UPTIME",    "R",  0, "Seconds since reset, low 16 bits"),
+    ("SYS", 29, "UPTIME",    "R",  0, "Minutes since reset"),
     ("SYS", 48, "GRAV",      "RW", 9, "Entity gravity, 1/32 px per tick^2"),
     ("SYS", 49, "VMAX",      "RW", 160, "Terminal fall speed, 1/32 px per tick (must stay below 224)"),
     ("SYS", 50, "FRIC",      "RW", 3, "Ground friction for FRICT entities, 1/32 px per tick^2"),

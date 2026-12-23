@@ -35,7 +35,7 @@ func notes() {                         // thread TH_TOAST
       wait(15);
       shut(W_NOTE);
     }
-    if (note_out < note_in) {
+    if (note_out != note_in) {                                 // both numbers wrap around after some days
       s = note_s[note_out % 6]; i = note_n[note_out % 6];
       w = min(width(s, i), 116) + 4;
       fill(TX_NOTE, w, ST_NOTE << 12 | ' ');

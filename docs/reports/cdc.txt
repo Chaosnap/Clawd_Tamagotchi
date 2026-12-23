@@ -1,7 +1,7 @@
 Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
 ---------------------------------------------------------------------------------------------------------------------------------------------
 | Tool Version : Vivado v.2025.2 (lin64) Build 6299465 Fri Nov 14 12:34:56 MST 2025
-| Date         : Wed Dec 23 19:18:13 2026
+| Date         : Wed Dec 23 21:25:53 2026
 | Design       : clawd_top
 | Device       : 7a35ti-csg324
 | Speed File   : -1L  PRODUCTION 1.23 2018-06-13
@@ -20,16 +20,16 @@ CDC Type: No Common Primary Clock
 
 Row  ID     Severity  Description                                 Depth  Exception   Source (From)  Destination (To)
 ---  -----  --------  ------------------------------------------  -----  ----------  -------------  --------------------------------
-  1  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  ck_rst         key_sr_reg[0]/D
-  2  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  btn[2]         u_core/btn_any_reg[0]/D
-  3  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  qspi_dq[1]     u_core/u_flash/miso_s_reg[0]/D
-  4  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  btn[0]         u_core/u_inp/u_deb/meta_reg[0]/D
-  5  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  btn[1]         u_core/u_inp/u_deb/meta_reg[1]/D
-  6  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  btn[2]         u_core/u_inp/u_deb/meta_reg[2]/D
-  7  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  btn[3]         u_core/u_inp/u_deb/meta_reg[3]/D
-  8  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  sw[0]          u_core/u_inp/u_deb/meta_reg[4]/D
-  9  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  sw[1]          u_core/u_inp/u_deb/meta_reg[5]/D
- 10  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  sw[2]          u_core/u_inp/u_deb/meta_reg[6]/D
- 11  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  sw[3]          u_core/u_inp/u_deb/meta_reg[7]/D
+  1  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  btn[1]         u_core/btn_any_reg[0]/D
+  2  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  qspi_dq[1]     u_core/u_flash/miso_s_reg[0]/D
+  3  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  btn[0]         u_core/u_inp/u_deb/meta_reg[0]/D
+  4  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  btn[1]         u_core/u_inp/u_deb/meta_reg[1]/D
+  5  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  btn[2]         u_core/u_inp/u_deb/meta_reg[2]/D
+  6  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  btn[3]         u_core/u_inp/u_deb/meta_reg[3]/D
+  7  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  sw[0]          u_core/u_inp/u_deb/meta_reg[4]/D
+  8  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  sw[1]          u_core/u_inp/u_deb/meta_reg[5]/D
+  9  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  sw[2]          u_core/u_inp/u_deb/meta_reg[6]/D
+ 10  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  sw[3]          u_core/u_inp/u_deb/meta_reg[7]/D
+ 11  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  ck_rst         u_key/sync_reg[0]/D
  12  CDC-3  Info      1-bit synchronized with ASYNC_REG property      4  False Path  uart_txd_in    u_uart/sync_reg[0]/D
 

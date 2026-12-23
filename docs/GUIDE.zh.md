@@ -101,7 +101,7 @@ openFPGALoader -b arty_a7_35t -f --verify release/clawd_os_zh.bit
 
 以后想恢复原来的内容：`openFPGALoader -b arty_a7_35t -f arty_flash_backup.bin`。
 
-**存档在哪里。** 游戏存档用 Flash 的最后 512 KB，比特流在最前面约 1.5 MB，互不相干；重新烧写比特流不会碰到存档。
+**存档在哪里。** 游戏存档用 Flash 的最后 512 KB，比特流在最前面约 1.7 MB，互不相干；重新烧写比特流不会碰到存档。
 游戏里的硬件只能写最后那 512 KB，地址高位是焊死的常量。中文版和英文版共用同一批存档。以后换了新版本，如果存的内容变了，旧存档会被忽略，不会读出乱七八糟的东西。
 
 ## 5. 用 Vivado

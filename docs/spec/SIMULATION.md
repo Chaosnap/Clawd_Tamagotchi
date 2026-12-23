@@ -7,7 +7,7 @@ It is the tool with which scripts, art and engines are tested together. Nothing 
 |---|---|
 | `sim/run.sh [--lang zh\|en] [--game FILE.pin] A.txt B.txt …` | compiles the game, builds the simulator if the RTL has changed, plays the scenarios side by side, each on a chip of its own |
 | `sim/run.sh -c "connect; ticks 60; shot build/shots/a.png" [-c "…"]` | the same with commands from the command line, separated by `;`. `sim/run.sh -` reads them from stdin. `--trace FILE.fst` records waves |
-| `python3 sim/bots.py [--lang zh\|en] [NAME …]` | players for all mini games, Crab Says, the story events and the ending: they see what a person sees, press keys and have to reach a goal |
+| `python3 sim/bots.py [--lang zh\|en] [NAME …]` | players for all mini games, Crab Says, the story events and the ending: they see what a person sees, press keys and have to reach a goal. Besides: every door on foot (`tour_*`), every place with the space key (`hand_*`), every activity on his own (`alone_*`), a first day from power-on with nothing but keys (`first_day_*`), days without anybody (`life_*`) |
 | `python3 sim/measure.py [--lang zh\|en]` | clocks per tick, bytes per picture and pictures per second of typical scenes, as a table |
 | `python3 sim/evolve.py [days] [seed]` | what evolution does to the big fish, butterflies and beetles, with and without somebody who takes the biggest fish (reference model, a few seconds a day) |
 | `python3 sim/gallery.py [--lang zh\|en] [NAME …]` | the pictures and the film of the README, in `build/img`; needs Pillow |
@@ -15,6 +15,7 @@ It is the tool with which scripts, art and engines are tested together. Nothing 
 | `sim/board.sh --netlist vivado/out/TAG/netlist.v -c "…"` | the same on the circuit that Vivado made as well (`vivado/remote.sh tag=TAG netlist=1`); every pin of both has to agree at every clock |
 | `sim/remote.sh [-g FOLDER --] COMMAND` | copies the project to a simulation host, runs the command there, brings a result folder back. The host is set in `.remote.env`, see the header |
 | `sim/lint.sh`, `tb/run.sh` | lint with Verilator and Icarus; self-checking testbenches of the modules |
+| `python3 tb/pinch_test.py`, `tb/circuit_test.py [N]`, `tb/play_test.py` | tests that need only Python: the compiler against the instruction-set simulator; N random boards of every level of the Circuit Puzzle, each solved and lit by the game's own code; `play.py` between a model of the board and terminals of different speed |
 
 The exit code is 0 only if every command succeeded and the chip reported no error. File names are relative to the project root. Lines starting with `#` are comments.
 
@@ -25,6 +26,7 @@ The exit code is 0 only if every command succeeded and the chip reported no erro
 | `resize COLS ROWS` | the terminal changes size |
 | `ticks N` | run N world ticks (30 per second of game time) |
 | `every N` | the terminal takes only every N-th frame: the world runs on, pictures cost no time. `shot`, `text`, `expect` and `check` bring the picture up to date first |
+| `minutes N` | N minutes pass on the millisecond clock (uptime, time-outs) without a tick of the world |
 | `fast N` | run N ticks while the terminal does not read; `show N` run N ticks with every frame |
 | `baud N` | limit the byte stream to N baud (0 = unlimited, default); makes frame rates realistic |
 | `key NAME [N]`, `down NAME`, `up NAME` | press and release (held N ticks, default 2); NAME: `left right up down enter space esc tab backspace ctrl-c` or a character |

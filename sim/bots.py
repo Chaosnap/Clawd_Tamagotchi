@@ -2,7 +2,6 @@
 """Players for the mini games, the story, the menus and the board: they see what a person sees (positions of things), press keys and must reach a goal.
    sim/remote.sh -g build/shots -- python3 sim/bots.py [--lang zh] [name ...]
 Every bot plays on a simulated chip of its own; needs build/sim (sim/run.sh builds it)."""
-import itertools
 import os
 import re
 import signal
@@ -216,7 +215,7 @@ def bugs(name, goal=60, ticks=1100, build=0):
 def circuit(name, level=0, boards=1, ticks=3000):
     """Circuit Puzzle: solve the board, then turn the pieces with the cursor"""
     sys.path[:0] = ["tb", "tools"]
-    from circuit_test import AND, LAMP, N, SWITCH, WIRE, fit, light, turn
+    from circuit_test import AND, LAMP, N, SWITCH, WIRE, solve, turn
     c = Chip(name)
     c.do(f"poke best[4] {level}")
     c.place(3, 122)
@@ -226,12 +225,10 @@ def circuit(name, level=0, boards=1, ticks=3000):
     while done < boards and c.age() < ticks:
         cells = c.dump("TEXT[1320]", N)
         kind = [v >> 4 & 7 for v in cells]
-        arms = fit(cells)
-        lamps, sw = {i for i in range(N) if kind[i] == LAMP}, [i for i in range(N) if kind[i] == SWITCH]
-        ways = [on for n in range(len(sw) + 1) for on in itertools.combinations(sw, n) if arms and lamps <= light(cells, arms, on)]
+        arms, ways = solve(cells)
         if not ways:
             return c.end(False, f"board {level + done + 1} has no solution")
-        todo = {i: min(n for n in range(4) if turn(cells[i] & 15, n) == arms[i]) if kind[i] in (WIRE, LAMP) else int((i in ways[0]) != bool(cells[i] & 0x80)) for i in range(N) if kind[i] < AND}
+        todo = {i: min(n for n in range(4) if turn(cells[i] & 15, n) == arms[i]) if kind[i] in (WIRE, LAMP) else int(kind[i] == SWITCH and (i in ways[0]) != bool(cells[i] & 0x80)) for i in range(N) if kind[i] < AND}
         todo = {i: n for i, n in todo.items() if n}
         if done == 0:
             c.shot(name + "0")
@@ -778,8 +775,12 @@ SCENES = {
     # the settings: colours, time, lamps, terminals without a colour table
     "settings": "key tab 3; ticks 12; " + DOWN * 5 + "key space 3; ticks 14; key space 2; ticks 8; assert theme == 1; check; " + DOWN + "key space 2; ticks 4; assert fast == 1; " + DOWN + "key space 2; ticks 4; assert glow == 3; "
                 + DOWN + "every 1; key space 2; ticks 12; assert SYS_CTRL == 5; check; key x 2; ticks 12; key x 2; ticks 20; key right 20; check; every 60",
+    # furniture: put down, picked up (there is room for three of a kind), used
+    "furniture": go(0, 84) + "poke attic 3; key tab 3; ticks 12; " + DOWN * 3 + "key space 3; ticks 14; key space 3; ticks 8; " + "key up 2; ticks 4; " * 2
+                 + "key space 3; ticks 6; assert attic == 2; assert home[0] > 0; poke attic 7; key space 3; ticks 6; assert attic == 7; assert home[0] > 0; "
+                   "poke attic 6; key space 3; ticks 6; assert attic == 7; assert home[0] == 0; key space 3; ticks 6; assert attic == 6; assert home[0] > 0; key x 3; until ui_by == 0 60; "
+                   "shot build/shots/furniture1.png 6; until near == ACT_FURN 60; key space 3; ticks 6; assert h_act == ACT_FURN; until h_act == 0 260",
     # gadgets and clothes that do something, the mouse
-    "rain_caller": "poke gadgets 14; " + go(5, 200) + "poke minute 1195; poke warp 1; until minute == 121 500; assert rain > 0; until minute == 181 100; assert rain > 0; poke warp 0; ticks 40",
     "glide": go(7, 50) + "down up; ticks 18; assert ENT[8].vy > 30; up up; ticks 20; poke w_back 160; ticks 4; down up; ticks 18; assert ENT[8].vy < 20; up up; ticks 10",
     "mouse": "poke joy 0; " + go(0, 84) + "mouse 84 74 down; ticks 2; mouse 84 74 up; ticks 4; assert joy > 0; mouse 30 30 move; ticks 6",
     # off the end of the jetty: the camera follows him down, he swims up again, and on his own he finds the way out (at the river the camera rests 24 pixels down)
@@ -793,6 +794,7 @@ SCENES = {
     # terminals of every kind come and go, the world goes on
     "terminals": "disconnect; ticks 170; connect 160 50 plain; ticks 12; every 1; ticks 8; key right 2; ticks 20; check; disconnect; ticks 170; connect 80 24; ticks 40; expect 160; check; resize 200 60; ticks 20; key left 2; "
                  "ticks 20; check; resize 160 50; ticks 20; key a 2; ticks 20; every 60",
+    "away": "disconnect; ticks 170; minutes 47; ticks 3; connect; ticks 30; expect 47; ticks 20; check",
     "reset_in_a_frame": "every 1; down right; ticks 7; reset; ticks 9; up right; ticks 30; check; reset; ticks 4; reset; ticks 30; check; every 60",
 }
 
@@ -823,14 +825,54 @@ def life(name, start, clock):
     return c.end(longest < 1500 and low > 0 and len(seen) > 3, f"{t} ticks, activities {sorted(seen)} on maps {sorted(maps)}, the longest {longest} ticks, food never under {low}")
 
 
+def rain_caller(name):
+    """the gadget hums at eight in the evening, and before he gets up it has rained in the garden"""
+    c = Chip(name)
+    c.do("poke gadgets 14; " + go(5, 200) + "poke minute 1195; poke warp 1")
+    wet = []
+    for h in (1, 2, 3, 4, 5, 6):
+        c.do(f"until minute == {h * 60 + 1} 500")
+        wet.append(c.peek("rain"))
+    c.do("poke warp 0; ticks 40")
+    c.shot(name)
+    return c.end(sum(r > 0 for r in wet) >= 2, f"rain at one, two .. six o'clock: {wet}")
+
+
+def soak(name, start):
+    """many days without anybody and without a terminal, a minute of the world in every tick: everything has to stay within its limits"""
+    c = Chip(name, f"ticks {start}; poke idle 9999; poke story 2048")
+    n, act, since, longest, few, many = 0, -1, 0, (0, 0), 999, 0
+    seen = set()
+    while time.time() - c.t < LIMIT - 40:
+        c.do("poke idle 9999; poke warp 1; ticks 16")
+        n += 16
+        food, rest, fun, coins, level, a, m, x, y, day, minute, threads, live, bubble, ui, go_m = c.peek(
+            "food", "rest", "fun", "coins", "level", "h_act", "h_map", "ENT[8].x", "ENT[8].y", "day", "minute", "SYS_THREADS", "LTOTAL", "note_in", "ui_by", "go_m")
+        since = 0 if a != act else since + 16
+        act, longest, few, many = a, max(longest, (since * (a != 1), a)), min(few, live), max(many, live)
+        seen.add(a)
+        bag, heart = c.peek(*[f"bag[{i}]" for i in range(0, 40, 3)]), c.peek(*[f"heart[{i}]" for i in range(11)])
+        wide = c.peek(f"MAPTAB[{m}].dim") % 256 * 8
+        wrong = [w for w, bad in (("needs", not all(0 <= v <= 1000 for v in (food, rest, fun))), ("coins", not 0 <= coins <= 9999), ("level", not 1 <= level < 400), ("clock", not 0 <= minute < 1440),
+                                  ("place", go_m == 0 and not (0 <= (x & 0xFFFF) >> 5 < wide and 0 <= y >> 5 < 128)), ("threads", not 14 <= threads <= 31), ("bag", not all(0 <= v <= 99 for v in bag)),
+                                  ("friends", not all(0 <= v <= 100 for v in heart)), ("activity", longest[0] > 3000)) if bad]
+        if wrong:
+            return c.end(False, f"after {n} ticks, day {day}: {wrong}: {(food, rest, fun, coins, level, a, m, x >> 5, y >> 5, minute, threads, live)} {bag} {heart}")
+    c.do("poke warp 0; connect; ticks 60; check")
+    c.shot(name)
+    day, level, coins = c.peek("day", "level", "coins")
+    return c.end(day >= n // 1440, f"{n} ticks, day {day}, level {level}, {coins} coins, {len(seen)} activities, the longest {longest[0]} ticks (number {longest[1]}), {few} to {many} creatures")
+
+
 BOTS = {
     "runner": runner, "runner_fast": lambda n: runner(n, 0), "bugs": bugs, "bugs_late": lambda n: bugs(n, 0, build=4),
     "circuit": lambda n: circuit(n, 0, 2), "circuit_gate": lambda n: circuit(n, 4), "circuit_ring": lambda n: circuit(n, 8),
     "tank_moss": tank, "tank_steam": lambda n: tank(n, 1), "tank_fire": lambda n: tank(n, 2), "tank_smoke": lambda n: tank(n, 3),
-    "fishing": fishing, "mine": mine, "says": says, "thunder": thunder, "owl": owl, "door": door, **{f"tour_{k}": (lambda n: tour(n, int(n[-1]))) for k in range(4)},
+    "fishing": fishing, "mine": mine, "says": says, "thunder": thunder, "owl": owl, "door": door, "rain_caller": rain_caller, **{f"tour_{k}": (lambda n: tour(n, int(n[-1]))) for k in range(4)},
     "first_day_0": lambda n: first_day(n, 0), "first_day_1": lambda n: first_day(n, 1),
     **{f"hand_{k}": (lambda n: hand(n, int(n[-1]))) for k in range(8)}, **{f"alone_{k:02}": (lambda n: alone(n, int(n[-2:]))) for k in range(12)}, **{k: (lambda n: event(n, *EVENTS[n])) for k in EVENTS},
     **{k: scene for k in SCENES}, "life_a": lambda n: life(n, 13, 0), "life_b": lambda n: life(n, 17, 1), "life_c": lambda n: life(n, 29, 1), "life_d": lambda n: life(n, 43, 1),
+    **{f"soak_{k}": (lambda n: soak(n, 7 + 10 * int(n[-1]))) for k in range(6)},
 }
 
 if __name__ == "__main__":
