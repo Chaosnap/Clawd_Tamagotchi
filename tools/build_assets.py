@@ -52,27 +52,30 @@ def pack(sets, bins, what, private=(), start=(), full=None):
     base += [0] * (bins - len(base))
     cache_file = os.path.join(ROOT, "build", f"pack_{what}.json")
     key = [top, room, base]
+    old = {}
     try:
         with open(cache_file) as f:
             cached = json.load(f)
         place = cached["place"] if cached["key"] == key else None
+        old = {m: b for m, b in zip(cached["key"][0], cached["place"]) if b < bins}
     except (OSError, ValueError, KeyError):
         place = None
     if place is None:                                         # simulated annealing: cost = colours that do not fit
         best = None
-        for seed in range(12):
+        for seed in range(-2 if old else 0, 40):              # the last solution is a good start when only a few drawings have changed
             rnd = random.Random(seed)
             members, where = [[] for _ in range(bins)], []
             for m in top:
-                b = min(range(bins), key=lambda b: (max(0, (union(members[b]) | base[b] | m).bit_count() - room[b]), (union(members[b]) | base[b] | m).bit_count() - (union(members[b]) | base[b]).bit_count(), rnd.random()))
+                b = old[m] if seed < 0 and m in old else min(range(bins), key=lambda b: (max(0, (union(members[b]) | base[b] | m).bit_count() - room[b]), (union(members[b]) | base[b] | m).bit_count() - (union(members[b]) | base[b]).bit_count(), rnd.random()))
                 members[b].append(m)
                 where.append(b)
             cost = lambda b, ms: max(0, (union(ms) | base[b]).bit_count() - room[b])
             now = [cost(b, members[b]) for b in range(bins)]
-            total, heat = sum(now), 1.2
-            for step in range(60000):
+            total, heat = sum(now), .4 if seed >= 0 else .15
+            for step in range(200000):
                 if not total:
                     break
+                heat *= .999993                           # down to .1
                 k, b = rnd.randrange(len(top)), rnd.randrange(bins)
                 a, m = where[k], top[k]
                 if a == b:
@@ -85,7 +88,6 @@ def pack(sets, bins, what, private=(), start=(), full=None):
                     members[a], where[k] = rest, b
                     members[b].append(m)
                     now[a], now[b], total = ca, cb, total + d
-                heat = max(.08, heat * .9998)
             if best is None or total < best[0]:
                 best = (total, where)
             if not total:

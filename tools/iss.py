@@ -140,7 +140,7 @@ class Machine:
             if not w & 0x8000:
                 t.pc = w & 0x7FFF
             elif (pop() == 0) != bool(w & 0x4000):
-                t.pc = w & 0x3FFF
+                t.pc = pc & 0x4000 | w & 0x3FFF
         elif not w & 0x8000:
             t.rs.append(t.pc)
             t.pc = w & 0x7FFF

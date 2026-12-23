@@ -14,11 +14,11 @@ written ( before -- after ) with the top of stack (TOS) on the right.
    0  0 [        imm16           ]   LIT
    0  1 [ mop  ][     imm13      ]   memory and immediate group
    1  0  0 [       addr15        ]   JMP
-   1  0  1 [n][     addr14       ]   JZ     jump if TOS == 0, pops; n = 1: JNZ, jump if it is not
+   1  0  1 [n][     addr14       ]   JZ     jump if TOS == 0, pops; n = 1: JNZ, jump if it is not; stays in the same 16K words
    1  1  0 [       addr15        ]   CALL
    1  1  1 [r][  op6  ][  aux8   ]   ALU group; r = return after the operation
 
-Programs run in the first 16K words. Constants may lie anywhere below 0x7000; LDC addresses 0x7000..0x7FFF
+Programs and constants may lie anywhere below 0x7000; LDC addresses 0x7000..0x7FFF
 read the data RAM instead, so that tables and strings can live wherever there is room.
 """
 import math
@@ -39,7 +39,7 @@ MOP = dict(LDG=0, STG=1, LDX=2, STX=3, TLS=4, ADDI=5, ANDI=6, CMPI=7)
 # CLRG and ONEG write 0 and 1 to the global word instr[9:0]
 TLSOP = dict(LDL=0, STL=1, TEE=2, INCL=3, SETL=4, CLRG=5, ONEG=6)
 LDC_DATA = 0x7000   # from here on LDC reads the data RAM
-PROGRAM_WORDS = 0x4000   # instructions lie below, constants anywhere
+SEGMENT = 0x4000    # JZ and JNZ cannot cross a multiple of this
 
 # ALU group: name -> (op6, pops, pushes, uses aux, description)
 ALU = {
@@ -147,8 +147,7 @@ def enc_jmp(a):
 
 
 def enc_jz(a):
-    assert 0 <= a < 0x4000
-    return (2 << 16) | (1 << 15) | a
+    return (2 << 16) | (1 << 15) | a & 0x3FFF
 
 
 def enc_jnz(a):

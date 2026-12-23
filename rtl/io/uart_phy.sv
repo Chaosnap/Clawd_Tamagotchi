@@ -201,13 +201,13 @@ module uart_phy #(
   logic [23:0] tacc, tinc;
   logic [3:0]  tcnt;
   logic [8:0]  tshift;
-  logic [11:0] waiting;
+  logic [10:0] waiting;
 
-  fifo_sync #(.W(8), .D(2048)) u_fifo (
+  fifo_sync #(.W(8), .D(1024), .STYLE("distributed")) u_fifo (
     .clk, .rst, .wr(tx_valid), .wdata(tx_data), .full, .rd(load), .rdata(head), .empty, .count(waiting));
 
   assign tx_ready = !full;
-  assign tx_low   = waiting < 12'd512;             // 2.5 ms at 2 Mbaud, longer than it takes to compose a frame
+  assign tx_low   = waiting < 11'd512;             // 2.5 ms at 2 Mbaud, longer than it takes to compose a frame
   assign load     = !empty && !paused && (!active || (tbit && tcnt == 4'd9));
 
   always_ff @(posedge clk) begin

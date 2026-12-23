@@ -42,13 +42,13 @@ table SEASONS = {                                            // LEAF, SAGE, MOSS
 };
 inline out_doors(m) = 0x92E0 >>> m & 1;                      // garden, forest, river, beach, track, title
 func sky() {                                                 // computes all colours of this minute
-  var t = HOURS, f, i, k, g, c, v, m = view;
-  while (ldc(t + 8) <= minute) t += 8;
-  f = (minute - ldc(t) << 7) / (ldc(t + 8) - ldc(t)) << 1;
+  var t = HOURS, f, i, k, g, c, v, m = view, now_ = m == M_TITLE ? 1206 : minute;                                        // the title is always at dusk
+  while (ldc(t + 8) <= now_) t += 8;
+  f = (now_ - ldc(t) << 7) / (ldc(t + 8) - ldc(t)) << 1;
   t++;
   lr = mixed(t + 6, 0, f); lg = mixed(t + 6, 1, f); lb = mixed(t + 6, 2, f);
   sun = lg >> 1;
-  night = sun < 74;
+  night = !between(6, 20);
   g = mulq8(mixed(t + 3, 1, f), 220);                        // the grey of clouds
   for (i = 0; i < 6; i++) {
     v = i < 5 ? cloud : cloud >> 1;
@@ -74,8 +74,9 @@ func lamplit(k, lamp) { return max(k, lamp) + (min(k, lamp) >> 2) >> 1; }
 func daylight(m) {                                           // light level 0 is the light of the place, 3 the light of a lamp, 1 and 2 lie between
   var i, r = lr, g = lg, b = lb, k = 128 + sun;
   if (!out_doors(m)) {
-    if (m < M_GARDEN) { r = mulq8(r, k); g = mulq8(g, k); b = mulq8(b, k); } else { r = 0; g = 0; b = bright; }                // light from the window
-    r = min(128, lamplit(r, bright)); g = min(128, lamplit(g, bright - (bright >> 3))); b = min(128, lamplit(b, bright - (bright >> 2)));
+    if (m < M_GARDEN) {                                       // light from the window and from the lamp
+      r = min(128, lamplit(mulq8(r, k), bright)); g = min(128, lamplit(mulq8(g, k), bright - (bright >> 3))); b = min(128, lamplit(mulq8(b, k), bright - (bright >> 2)));
+    } else { r = bright >> 1; g = r; b = min(128, r + 10); }  // caves and games
   } else { r >>= 1; g >>= 1; b >>= 1; }
   for (i = 0; i < 4; i++) {
     LVL[i].mul_rg = r + (128 - r) * i / 3 << 8 | g + (128 - g) * i / 3;

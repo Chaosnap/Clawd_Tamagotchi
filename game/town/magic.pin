@@ -1,0 +1,65 @@
+// Magic: learnt in the corner behind Pagu's counter, paid with crystals, cast anywhere with the X key. What lasts runs in thread TH_SPELL.
+include "town/shop.pin";
+
+persist var spells;                                           // bits: what he can do
+table SPELLS = {
+  T("light", "光亮术"), T("rain or shine", "呼风唤雨"), T("growth", "催生术"), T("giant", "变大术"), T("invisible", "隐身术"),
+  T("colours", "七彩术"), T("frog", "变蛙术"), T("fireworks", "烟花术"), T("time", "时光术"),
+};
+const N_SPELL = 9;
+func spell_line(k) { puts(l_c + 3, SPELLS[k], spells >>> k & 1 ? l_st : l_soft); fmt(l_c + 24, spells >>> k & 1 ? "✻" : "@ x1", spells >>> k & 1 ? l_st : l_soft, IT_CRYSTAL); return -1; }
+func act_magic() {
+  var k;
+  if (manual) {
+    k = pick(T("Which spell shall I learn?", "学哪个咒语？"), N_SPELL, spell_line, 0); ui_drop();
+    if (k < 0) return;
+    if (!(spells >>> k & 1)) {
+      if (!use(IT_CRYSTAL, 1)) { muse(T("That takes a crystal. The mine has some, and the blue mushrooms.", "要一块水晶。矿洞里有，蓝蘑菇下面也有。")); return; }
+      clip(CL_READ, 1); clip(CL_CAST, 2);
+      lock { spells |= 1 << k; } done(ST_SPELLS); learn(-1, 10);
+      muse(T("Learnt! C casts it, wherever I am.", "学会了！按 C 键随处施法。"));
+    }
+    conjure(k);
+  } else { k = rndn(N_SPELL); clip(CL_CAST, 2); if (spells >>> k & 1) conjure(k); else { emit(P_HAND, FX_SMOKE, p_x, head_y, 90, 0); feel(EYE_DIZZY, EM_ASK); wait(50); } }
+  cheer(60);
+}
+func known_line(k) { puts(l_c + 3, SPELLS[l_map[k]], l_st); return -1; }
+func trick() {                                                // the X key
+  var k, n = 0;
+  for (k = 0; k < N_SPELL; k++) if (spells >>> k & 1) { l_map[n] = k; n++; }
+  if (!n) { feel(EYE_HAPPY, EM_HEART); clip(CL_WAVE, 3); return; }
+  k = pick(T("Abracadabra", "天灵灵地灵灵"), n, known_line, 0); ui_drop();
+  if (k < 0) return;
+  if (rest < 80 && w_hat != A_HAT_WIZARD + 1) { feel(EYE_DIZZY, EM_SWEAT); wait(40); return; }                          // too tired for magic
+  if (w_hat != A_HAT_WIZARD + 1) tire(50);
+  k = l_map[k]; clip(CL_CAST, 1); conjure(k);
+}
+func conjure(k) { burst(P_MAGIC, FX_MAGIC, p_x, p_y - 10, 40); spawn(TH_SPELL, spell, k); }
+func unspell() { h_big = 0; h_ghost = 0; LIGHT[7].ctl = 0; calm(P_MAGIC); }
+func spell(k) {
+  var i, x, y;
+  unspell();
+  switch (k) {
+    case 0: for (i = 0; i < 1800; i++) {                      // a light that follows him for a minute
+      x = p_x + (h_left ? 14 : -14); y = head_y - 8 + (sin8(i * 4) >> 5);
+      LIGHT[7].x = x; LIGHT[7].y = y; LIGHT[7].ctl = 0x8000 | 62 | 6 << 8;
+      emit(P_MAGIC, FX_GLOW, x, y, 40, 0); EMIT[P_MAGIC].size = 0x0202; wait(1);
+    }
+    case 1: { x = rain ? 0 : 255 | 256; for (i = 0; i < 32; i++) air[i] = x; cloud = x ? 200 : 0; }
+    case 2: for (i = 0; i < PLOTS; i++) if (plot[i] & 7 && (plot[i] >> 3 & 3) < 3) { plot[i] += 8; draw_plot(i); if (view == M_GARDEN) burst(P_NPC, FX_LEAF, 160 + i * 16, 74, 8); wait(4); }
+    case 3: { shake = 8; h_big = 1; wait(900); }
+    case 4: { h_ghost = 1; wait(900); }
+    case 5: { for (i = 0; i < 40; i++) { skin = rndn(9); wait(2 + (i >> 3)); } }
+    case 6: for (i = 0; i < 450; i++) {                       // a frog with his hat on
+      if (scene != SC_GAME) { h_auto = 0; h_body = A_FERN; h_frame = i >> 3 & (i >> 6) & 1; h_eyes = -1; arms(ARM_HIDE, ARM_HIDE); }
+      if (i == 449) relax();
+      wait(1);
+    }
+    case 7: for (i = 0; i < 9; i++) {
+      x = VID_CAMX + rr(20, 140); y = VID_CAMY + rr(10, 40);
+      burst(P_MAGIC, FX_CONFETTI, x, y, 40); EMIT[P_MAGIC].vel = 0; EMIT[P_MAGIC].spread = 0x466; flash = 40; wait(rr(8, 24));
+    }
+    default: { warp = 1; for (i = 0; i < 240; i++) { VID_AMBIENT = 0; wait(1); } warp = 0; }                               // four hours in eight seconds
+  }
+  unspell();
+}

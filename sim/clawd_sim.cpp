@@ -379,7 +379,7 @@ static void check() {
         int k = code[c]; u32 f = sent[sty[style[c]] & 255], g = sent[sty[style[c]] >> 8];
         auto wide = [&](int q) { return q >= 0 && q < 160 && code[q] >= 256 && code[q] != 0xFFF && own[q] == own[c]; };
         if (k == 0xFFF && wide(c - 1)) { kind = 2; a = b = 0; }
-        else { if (k == 0xFFF || (k >= 256 && !(c < lastcol && code[c + 1] == 0xFFF && own[c + 1] == own[c]))) k = 32; if (k == 32) a = b = g; else { kind = 1; ch = k < 128 ? k : cptable[k - 128]; a = f; b = g; } }
+        else { if (k == 0xFFF || (k >= 256 && !(c < lastcol && code[c + 1] == 0xFFF && own[c + 1] == own[c]))) k = 32; if (k == 32) a = b = g; else { kind = 1; ch = k < 128 ? k : cptable[k - 128]; a = f; b = g; if (ch == 0x2588) { kind = 0; ch = 0; b = f; } } }
       }
       int k2; u32 ch2 = 0, a2 = 0, b2 = 0; term.look(r + oy, c + ox, k2, ch2, a2, b2);
       if (kind != k2 || (kind == 1 && ch != ch2) || (kind != 2 && (a != a2 || b != b2))) if (bad++ < 4) complain("check: cell row %d column %d shows kind %d U+%04X %06x/%06x, should be %d U+%04X %06x/%06x", r, c, k2, ch2, a2, b2, kind, ch, a, b);

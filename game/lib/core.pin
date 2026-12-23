@@ -5,10 +5,11 @@ include "gen/assets.pin";
 inline px(n) = n << 5;                 // pixels to entity units (1/32 px)
 inline pxi(n) = n >> 5;
 
-// ---- entity slots; every slot belongs to one thread
-enum { E_HERO, E_BACK, E_BODY, E_SUIT, E_EYES, E_FACE, E_HAT, E_ARML, E_ARMR, E_ITEM, E_EMOTE, E_NPC };       // neighbours 11..21
-const E_BUBBLE = 22, E_BOT = 23, E_SUN = 24, E_MOON = 25, E_CLOUD = 26, E_GUEST = 28, E_MARK = 31;            // clouds 26..27, visitors 28..30
-const E_PROP = 32, E_UI = 40, E_ICON = 44;                                                                    // things of his activities 32..39, panels 40..63
+// ---- entity slots; every slot belongs to one thread. Later slots are painted over earlier ones
+const E_LOW = 0;                                                                                              // 0..7 furniture; things of a game; letters of the title
+enum { E_HERO = 8, E_BACK, E_BODY, E_SUIT, E_EYES, E_FACE, E_HAT, E_ARML, E_ARMR, E_ITEM, E_EMOTE, E_NPC };   // neighbours 19..29
+const E_BUBBLE = 30, E_BOT = 31, E_SUN = 32, E_MOON = 33, E_CLOUD = 34, E_GUEST = 36, E_MARK = 39;            // clouds 34..35, visitors 36..38
+const E_PROP = 40, E_UI = 48, E_ICON = 52;                                                                    // things of his activities or of a game 40..47, panels 48..63
 // ---- threads
 enum { TH_MAIN, TH_HERO, TH_TIME, TH_STORY, TH_GAIA, TH_BOARD, TH_HUD, TH_VIEW, TH_NPC };                     // neighbours 8..18
 const TH_PUPPET = 19, TH_SPELL = 20, TH_BOT = 21, TH_GUEST = 22, TH_TOAST = 23, TH_ACTOR = 24;                // actors of a mini game 24..31

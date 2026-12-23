@@ -4,7 +4,7 @@ module clawd_core
   import clawd_pkg::*;
 #(
   parameter int CLK_MHZ     = 80,
-  parameter int CODE_K  = 18,        // code memory, units of 1024 words
+  parameter int CODE_K  = 20,        // code memory, units of 1024 words
   parameter int GFX_K   = 14,        // graphics memory, units of 128 tiles
   parameter int WORLD_K = 12,        // tile RAM, units of 1024 map cells
   parameter int N_PART      = 512,

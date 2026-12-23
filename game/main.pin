@@ -1,20 +1,37 @@
-include "world/gaia.pin";
+// CLAWD.OS. Thread 0 sets everything up and then only directs: who steers, title or world, what has to stop at once.
+include "board/board.pin";
 include "stubs.pin";
-func hud_loop() { var i; window(W_HUD, 0, 48, 160, 2, TX_HUD); while (1) { hud_line(); status_line(h_act ? ACTS[h_act * 4 + 2] : 0); wait(5); } }
-func main() {
-  var i, t, idle = 1200, was;
-  start_up();
-  for (i = 0; i < 16; i++) TSTYLE[i] = STYLES[i];
-  ENT[E_HERO].attr = LAYER_MAIN << 9; ENT[E_HERO].flags = EF_ACTIVE | EF_PHYS | EF_GRAV | EF_TILE | EF_STEP | EF_HIDE; ENT[E_HERO].box = 15 << 8 | 7;
-  if (!bag[IT_EGG]) { bag[IT_EGG] = 2; bag[IT_WHEAT] = 3; bag[IT_CARROT] = 1; bag[IT_SHROOM] = 2; bag[IT_SEED_C] = 3; bag[IT_SEED_W] = 2; }
-  relax(); manual = 0;
-  spawn(TH_TIME, time, 0); spawn(TH_VIEW, viewer, 0); spawn(TH_PUPPET, puppet, 0); spawn(TH_GAIA, gaia, 0); spawn(TH_HUD, hud_loop, 0); spawn(TH_TOAST, notes, 0);
-  travel(M_ROOM, 84, 80);
-  spawn(TH_HERO, hero, 0);
+
+func hud_loop() {
+  fill(TX_HUD, 320, ST_HUD << 12 | ' ');
   while (1) {
-    wait(1);
-    if (INP_PAD | INP_PADP) idle = 0; else if (idle < 1200) idle++;
-    was = manual; manual = INP_SW & 1 || idle < 1200;
-    if (h_act && !ui_by && !go_m && (INP_PADP & PB_B || manual && !was)) { lock { kill(TH_HERO); } tidy(); stand(); spawn(TH_HERO, hero, 0); }
+    if (scene == SC_TITLE) shut(W_HUD); else if (scene == SC_LIFE) { window(W_HUD, 0, 48, 160, 2, TX_HUD); hud_line(); status_line(h_act ? ACTS[h_act * 4 + 2] : 0); }
+    wait(5);
   }
 }
+func again() { lock { kill(TH_HERO); } tidy(); stand(); spawn(TH_HERO, hero, 0); }
+
+func main() {
+  var i, chosen;
+  start_up();
+  for (i = 0; i < 16; i++) TSTYLE[i] = STYLES[i];
+  ENT[E_HERO].attr = LAYER_MAIN << 9; ENT[E_HERO].box = 15 << 8 | 7;
+  ENT[E_HERO].flags = EF_ACTIVE | EF_PHYS | EF_GRAV | EF_TILE | EF_STEP | EF_HIDE;
+  scene = SC_LIFE; idle = 9999;
+  chosen = boot();
+  if (!did(ST_HELLO)) { bag[IT_EGG] = 2; bag[IT_WHEAT] = 3; bag[IT_CARROT] = 1; bag[IT_SHROOM] = 2; bag[IT_SEED_C] = 3; bag[IT_SEED_W] = 2; }
+  relax(); manual = chosen; if (chosen) idle = 0;
+  spawn(TH_TIME, time, 0); spawn(TH_VIEW, viewer, 0); spawn(TH_PUPPET, puppet, 0); spawn(TH_GAIA, gaia, 0); spawn(TH_HUD, hud_loop, 0); spawn(TH_TOAST, notes, 0);
+  travel(M_ROOM, 84, 80);
+  wake_folk();
+  spawn(TH_STORY, chances, 0); spawn(TH_BOARD, board, 0); spawn(TH_HERO, hero, 0);
+  want_title = !chosen;
+  while (1) {
+    wait(1);
+    if (INP_PAD | INP_PADP) idle = 0; else if (idle < 9999) idle++;
+    if (want_title && SYS_TERM & 1 && !go_m) title();
+    manual = scene == SC_GAME || INP_SW & 1 || idle < 1200;
+    if (!ui_by && !go_m && scene == SC_LIFE && (living && (manual || order) || h_act && INP_PADP & (PB_B | PB_MENU))) { want_menu = INP_PADP >> 6 & 1; again(); }
+  }
+}
+var idle;                                                     // ticks since the last key or button

@@ -1,0 +1,75 @@
+// The beach at dusk, before the first key is pressed. 小克 sits at his fire, the letters fall from the sky.
+include "ui/menu.pin";
+
+table LOGO = { A_LOGO_C, 16, 32, A_LOGO_L, 34, 32, A_LOGO_A, 52, 32, A_LOGO_W, 74, 32, A_LOGO_D, 96, 32, A_LOGO_DOT, 64, 57, A_LOGO_O, 76, 57, A_LOGO_S, 96, 57 };
+const E_LOGO = E_LOW, TW = 17;
+var fall_y[8], fall_v[8];
+table WAYS = { T("Go on", "继续"), T("New world", "新的世界"), T("Saved games", "存档"), T("Keys", "操作说明") };
+func camper() {                                               // thread TH_HERO, as long as the title is there
+  while (1) {
+    walk_to(38); h_left = 0;
+    act_body(A_CLAWD_SIT, 0); arms(ARM_LOW, ARM_LOW); h_gx = 1; wait(rr(70, 160));
+    if (rndn(3)) small(); else { thing(1, IT_SHROOM, 15, 9); arms(ARM_OUT, ARM_LONG); wait(80); hide(E_PROP, 2); munch_air(); }
+    relax();
+  }
+}
+func munch_air() { feel(EYE_HAPPY, EM_HEART); wait(40); }
+func ways(k) {
+  var i, c;
+  fill(TX_EXTRA, TW * 9, ST_TITLE << 12 | ' ');
+  for (i = 0; i < 4; i++) { c = TX_EXTRA + (i * 2 + 1) * TW; fill(c, TW, (i == k ? ST_SEL : ST_TITLE) << 12 | ' '); puts(c + 2, WAYS[i], i == k ? ST_SEL : ST_TITLE); }
+  window(W_EXTRA, 12, 19, TW, 9, TX_EXTRA);
+}
+func logo(t) {                                                // letter by letter, with a bounce
+  var i, e, to;
+  for (i = 0; i < 8; i++) if (t > i * 5) {
+    e = E_LOGO + i; to = px(LOGO[i * 3 + 2]);
+    if (!ENT[e].flags) { hud(e, LOGO[i * 3], LOGO[i * 3 + 1], 0); }
+    fall_v[i] += 9; fall_y[i] += fall_v[i];
+    if (fall_y[i] > to) { fall_y[i] = to; if (fall_v[i] > 60) { burst(P_UI, FX_DUST, LOGO[i * 3 + 1], LOGO[i * 3 + 2], 5); h_eyes = EYE_WIDE; } fall_v[i] = fall_v[i] > 20 ? -(fall_v[i] * 3 >> 3) : 0; }
+    ENT[e].y = fall_y[i];
+  }
+}
+func title() {                                                // thread TH_MAIN
+  var i, t = 0, k = 0, x = p_x, m = h_map, pad;
+  want_title = 0; scene = SC_TITLE;
+  lock { kill(TH_HERO); } tidy(); stand();
+  ui_by = 0; hide(E_UI, 16); for (i = 0; i < 6; i++) if (i != W_HUD) shut(i);
+  hint_s = 0; ENT[E_MARK].flags = 0;
+  travel(M_TITLE, 38, 80);
+  spawn(TH_HERO, camper, 0);
+  sprite(E_EV, A_ITEM, 56, 81, LAYER_MAIN << 9 | M_TITLE); item_pic(E_EV, IT_WOOD);
+  emit(P_SCENE, FX_FIRE, 56, 74, 130, 0);
+  for (i = 0; i < 8; i++) { fall_y[i] = -px(8); fall_v[i] = 0; }
+  while (t < 5400) {                                          // after three minutes without a key he goes home and lives on
+    wait(1); t++; pad = INP_PADP;
+    logo(t);
+    if (t == 90 || pad && t > 90) {
+      if (t > 90) t = 91;
+      if (pad & PB_UP) k = k - 1 & 3;
+      if (pad & PB_DOWN) k = k + 1 & 3;
+      if (pad & (PB_A | PB_MENU)) {
+        if (!k) break;
+        shut(W_EXTRA); hide(E_LOGO, 8); manual = 1;
+        if (k == 1) { if (sure(T("Begin again in a new world?", "开始一个全新的世界？"))) restart(NEW_WORLD); }
+        else if (k == 2) saves(); else keys();
+        manual = 0; ui_drop();
+      }
+      ways(k);
+    } else if (pad) t = 89;                                    // somebody is in a hurry
+  }
+  shut(W_EXTRA); hide(E_LOGO, 8); hide(E_EV, 1); calm(P_SCENE);
+  lock { kill(TH_HERO); } tidy();
+  scene = SC_LIFE; manual = t < 5400; idle = manual ? 0 : 9999;
+  travel(m, x, 80);
+  spawn(TH_HERO, hero, 0);
+}
+func hello() {                                                // the first words, once in every world
+  done(ST_HELLO);
+  h_gy = 1; feel(EYE_WIDE, EM_ALERT); wait(50); h_gy = 0;
+  say(CLAWD, T("Oh! Somebody has opened a window. Hello, you out there!", "哦！有人打开了一扇窗。外面的你，你好呀！"), 0);
+  feel(EYE_HAPPY, EM_HEART);
+  say(CLAWD, T("I am Clawd. I live here, in a world that fits on a chip as big as a fingernail.", "我是小克。我住在这里，整个世界都装在一块指甲盖大的芯片上。"), 0);
+  say(CLAWD, T("Take me for a walk with the arrow keys. Space does what the corner says, TAB opens my bag. Or just watch, I get by.", "用方向键带我走走吧。空格做右下角提示的事，TAB 打开背包。光看着也行，我会照顾自己。"), 0);
+  ui_drop(); clip(CL_WAVE, 3); relax();
+}

@@ -1,0 +1,69 @@
+// Fishing from the jetty. The fish are those that live in the river: the life engine leads them to the hook and says which of
+// them is the nearest. Without a player he does it with quick claws of his own.
+include "play/bugs.pin";
+
+const F_FLOAT = E_PROP, F_HOOK = E_PROP + 1, F_FISH = E_PROP + 2, F_CORD = E_PROP + 3, F_DOTS = E_PROP + 4;
+table JUNK = { IT_BOOT, IT_SHELL, IT_WIRE, IT_SHARD, IT_BOOT, IT_WOOD };
+func dot(e, x, y, h) { ENT[e].attr = LAYER_MAIN << 9 | M_RIVER; ENT[e].gfx = C_FOG; ENT[e].shape = 1 << 8 | h; at(e, x, y); ENT[e].flags = EF_ACTIVE | EF_RECT; }
+func cord(x, y, d) {                                          // float at (x, y), hook d under the water
+  var i, a = pxi(ENT[E_ITEM].x) + 15, b = pxi(ENT[E_ITEM].y) - 11;
+  at(F_FLOAT, x, y + 3); at(F_HOOK, x + 1, 92 + d); dot(F_CORD, x, 86 + d, d - 2);
+  for (i = 0; i < 4; i++) dot(F_DOTS + i, a + ((x - a) * (i * 2 + 1) >> 3), b + ((y - b) * (i * 2 + 1) >> 3) + (i * (3 - i) << 1), 1);
+}
+func meter(s, v) {                                            // 0..255
+  window(W_EXTRA, 58, 10, 44, 2, TX_EXTRA);
+  fill(TX_EXTRA, 44, ST_NOTE << 12 | ' '); puts(TX_EXTRA + 1, s, ST_NOTE);
+  fill(TX_EXTRA + 44, 44, ST_NOTE << 12 | '░'); v = v * 11 >> 6; fill(TX_EXTRA + 44, v, (v > 34 ? ST_BAD : ST_GOOD) << 12 | '█');
+}
+func act_fish() {
+  var x, d = 14, i, t = 0, k, kind = -1, gene, size, pull = 0, tens = 60;
+  h_left = 0; act_body(A_CLAWD_SIT, 0); h_item = A_ROD + 1; arms(ARM_OUT, ARM_UP);
+  x = 196 + timing(T("Cast! (A)", "甩竿！(空格)")) * 34 + rndn(20);                 // the big ones live far out
+  h_iframe = 1; arms(ARM_OUT, ARM_LONG); wait(2);
+  sprite(F_FLOAT, A_FLOAT, x, 0, LAYER_MAIN << 9 | M_RIVER); sprite(F_HOOK, A_HOOK, x, 0, LAYER_MAIN << 9 | M_RIVER);
+  for (i = 0; i <= 16; i++) { cord(x - (16 - i) * 4, 88 - (sin8(i * 8) >> 2), 3); wait(1); }
+  burst(P_GAME, FX_WATER, x, 88, 16); h_gy = -1;
+  while (kind < 0 && t < 1300) {
+    ATTR[1].x = x; ATTR[1].y = 92 + d; ATTR[1].sel = 70 | 3 << 8; ATTR[1].ctl = 0x8000 | M_RIVER;
+    k = t & 1; LQX = x; LQY = 92 + d; LQSEL = 0x100 << k | M_RIVER << 4;       // asks for big fish and minnows in turn; the answer comes a tick later
+    cord(x, 88 + (sin8(t * 4) >> 6), d);
+    wait(1); t++;
+    if (INP_PAD & PB_UP && d > 8) d--;
+    if (INP_PAD & PB_DOWN && d < 28) d++;
+    if (manual && INP_PADP & PB_A) break;
+    if (LNIDX != -1 && LNDIST < 9 && !rndn(w_hat == A_HAT_DIVER + 1 ? 8 : 22)) kind = k; else if (!rndn(700)) kind = 2;
+    if (kind >= 0) {                                          // a bite
+      gene = LNGENE; pull = LNIDX; h_emote = EM_ALERT + 1; h_et = 20; h_eyes = EYE_WIDE;
+      for (i = 0; i < 20; i++) { cord(x, 93 + (i & 2), d); burst(P_GAME, FX_WATER, x, 89, 1); wait(1); if (manual ? INP_PADP & PB_A : i > 7 && !rndn(9)) break; }
+      if (i == 20) { kind = -1; ATTR[1].ctl = 0xC000 | M_RIVER; h_eyes = EYE_OPEN; wait(24); }
+    }
+  }
+  if (kind >= 0) {
+    size = kind == 2 ? 0 : kind ? 36 + (gene >> 10) * 14 + rndn(18) : 9 + (gene >> 10) * 4 + rndn(8);
+    if (size) LKILL = pull;
+    ATTR[1].ctl = 0; k = 0; h_eyes = EYE_EFFORT;
+    sprite(F_FISH, A_FISHY, x, 0, LAYER_MAIN << 9 | M_RIVER); if (size > 60) ENT[F_FISH].flags |= EF_X2;
+    while (x > 178 && x < 306 && tens < 256) {                // hold: reel in; let go: it swims away
+      wait(1); k++;
+      if (!(k & 15)) pull = rndn(1 + (size >> 3)) >> 1;
+      i = k & 1;
+      if (manual ? INP_PAD & PB_A : tens < 160) { x -= i; tens += 2 + pull; h_tilt = -1 - (tens > 170); } else { tens = max(tens - 7, 0); x += i && pull > 1; h_tilt = 0; }
+      if (size) at(F_FISH, x + 4, 100 + d - (sin8(k * 9) >> 5)); else hide(F_FISH, 1);
+      cord(x, 90 + (k & 2), d); if (!(k & 3)) burst(P_GAME, FX_WATER, x, 88, 2);
+      meter(T("Hold A, but not too long", "按住空格收线，别绷断"), tens);
+    }
+    hide(F_FLOAT, 9); shut(W_EXTRA); h_tilt = 0; h_iframe = 0; arms(ARM_OUT, ARM_UP);
+    if (x <= 178) {
+      i = size ? kind ? IT_BIGFISH : (gene & 7) == 1 ? IT_GOLDFISH : IT_FISH : JUNK[rndn(6)];
+      for (k = 0; k < 16; k++) { thing(2, i, 20 - k, k * 2 - 6 - (abs(k - 11) >> 1)); wait(1); }
+      get(i, 1); learn(SKILL_FISH, 3 + (size >> 3)); cheer(40 + size); feel(size ? EYE_HAPPY : EYE_BORED, size ? EM_HEART : EM_DOTS);
+      if (size) note(T("% cm!", "% 厘米！"), size);
+      if (size > best[2]) { best[2] = size; feel(EYE_STAR, EM_STAR); }
+      wait(50);
+      if (size > 69 && !did(ST_FISH)) { done(ST_FISH); get(IT_FRAGMENT, 1); muse(T("There was something in its mouth. It hums!", "它嘴里含着个东西，还在嗡嗡响！")); }
+    } else {
+      if (size) { LSX = x; LSY = 104; LSG = gene; LSPAWN = 1 << 8 | M_RIVER << 4 | kind; }
+      feel(EYE_SAD, EM_SWEAT); note(T("It got away.", "跑掉了。"), 0); wait(50);
+    }
+  }
+}

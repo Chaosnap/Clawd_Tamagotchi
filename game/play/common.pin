@@ -1,0 +1,69 @@
+// What all games share: the way there and back, the strip at the bottom, jumping, the end. A game runs in TH_HERO and may use
+// the slots E_LOW..+7 and E_PROP..63, threads 24..31, lights 4..7 and the emitters P_GAME..P_GAME3.
+include "board/board.pin";
+
+const LEGS = EF_ACTIVE | EF_PHYS | EF_GRAV | EF_TILE | EF_STEP | EF_HIDE;
+var g_map, g_x, g_grav, g_score, g_coins;
+func enter(m, x, y) {                                         // the map has been built already
+  if (scene != SC_GAME) { g_map = h_map; g_x = p_x; g_grav = SYS_GRAV; }
+  relax(); hint_s = 0; ENT[E_MARK].flags = 0; g_score = 0; g_coins = 0;
+  scene = SC_GAME; cam_free = 1;
+  travel(m, x, y);
+  bright = 250;
+}
+func clear_up() {                                             // whatever the game has put on the stage
+  var i;
+  lock { for (i = TH_ACTOR; i < 32; i++) kill(i); }
+  hide(E_LOW, 8); hide(E_PROP, 24); shut(W_EXTRA);
+  for (i = 0; i < 3; i++) calm(P_GAME + i);
+  for (i = 4; i < 8; i++) LIGHT[i].ctl = 0;
+  stand(); ENT[E_HERO].flags = LEGS; ENT[E_HERO].box = 15 << 8 | 7; PATH[0].ctl = 0; h_auto = 1;
+}
+func leave() {
+  clear_up(); relax(); SYS_GRAV = g_grav; cam_free = 0;
+  travel(g_map, g_x, 80);
+  scene = SC_LIFE;
+}
+func strip(keys) {                                            // name of the game, what the keys do
+  fill(TX_HUD, 320, ST_HUD << 12 | ' '); puts(TX_HUD + 1, PLACES[h_map], ST_HUD); puts(TX_HUD + 161, keys, ST_DIM);
+}
+func figure(x, s, n) { fill(TX_HUD + x, 16, ST_HUD << 12 | ' '); fmt(TX_HUD + x, s, ST_GOOD, n); }
+func hearts(n, of) { var i; for (i = 0; i < of; i++) TEXT[TX_HUD + 140 + i * 2] = (i < n ? ST_BAD : ST_DIM) << 12 | (i < n ? '♥' : '·'); }
+func enough() { return INP_PADP & PB_B || idle > 900; }         // he has had enough, or nobody is there any more
+func leap(v) {                                                 // UP jumps: a little late or early is all right, and holding it jumps higher
+  if (ENT[E_HERO].contact & EC_GROUND) g_air = 5; else if (g_air) g_air--;
+  if (g_buf) g_buf--;
+  if (INP_PADP & PB_UP) g_buf = 5;
+  if (g_buf && g_air) { g_buf = 0; g_air = 0; ENT[E_HERO].vy = -v; burst(P_STEP, FX_DUST, p_x, p_y, 4); }
+  if (!(INP_PAD & PB_UP) && ENT[E_HERO].vy < -v >> 1) ENT[E_HERO].vy = -v >> 1;
+}
+var g_air, g_buf;
+func steer(v) {                                               // arrows
+  var pad = INP_PAD, to = 0;
+  if (pad & PB_LEFT) { to = -v; h_left = 1; }
+  if (pad & PB_RIGHT) { to = v; h_left = 0; }
+  ENT[E_HERO].vx += clamp(to - ENT[E_HERO].vx, -14, 14);
+}
+func follow(e, d, v) {                                        // one step along the flow field
+  ENT[e].vx = d == PD_LEFT ? -v : d == PD_RIGHT ? v : 0; ENT[e].vy = d == PD_UP ? -v : d == PD_DOWN ? v : 0;
+}
+func ouch() { shake = 10; flash = 70; }
+func over(k, s) {                                             // how it went; returns 1 if he wants to go again
+  var t, c, new = g_score > best[k];
+  if (new) best[k] = g_score;
+  clear_up();
+  panel(40, 24, 80, 32); box(E_UI + 3, 40, 24, 80, 8, C_CRAB);
+  fill(TX_BOX, LW, ST_NAME << 12 | ' '); fill(TX_BOX + LW, LW * 8, ST_TEXT << 12 | ' ');
+  puts(TX_BOX + 1, PLACES[h_map], ST_NAME);
+  window(W_BOX, 47, 13, LW, 1, TX_BOX); window(W_PAGE, 47, 18, LW, 8, TX_BOX + LW);
+  c = TX_BOX + LW + 1;
+  fmt(c, s, ST_TEXT, g_score); fmt(c + 40, "◉ %", ST_TEXT, g_coins);
+  if (new) puts(c + LW * 2, T("That is a new record!", "新纪录！"), ST_KEY); else fmt(c + LW * 2, T("Best so far: %", "最好成绩：%"), ST_SOFT, best[k]);
+  puts(c + LW * 6, T("Space: once more     X: enough", "空格：再来一次     X：不玩了"), ST_SOFT);
+  if (g_coins) earn(g_coins);
+  learn(-1, 5 + (g_coins >> 2)); cheer(150); feel(new ? EYE_STAR : EYE_OPEN, new ? EM_STAR : -1);
+  wait(25);
+  for (t = 0; t < 600; t++) { wait(1); if (INP_PADP & (PB_A | PB_B)) break; }
+  hide(E_UI, 16); shut(W_BOX); shut(W_PAGE);
+  return INP_PADP & PB_A;
+}

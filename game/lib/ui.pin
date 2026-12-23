@@ -12,18 +12,18 @@ func ui_take() {
     wait(1);
   }
 }
-func ui_drop() { hide(E_UI, 16); shut(W_BOX); shut(W_PAGE); shut(W_EXTRA); wait(1); ui_by = 0; }
+func ui_drop() { if (ui_by != tid() + 1) return; hide(E_UI, 16); shut(W_BOX); shut(W_PAGE); shut(W_EXTRA); note_y = 0; wait(1); ui_by = 0; }
 func await(n) {                        // waits for A or B, at most n ticks if n > 0; returns what was pressed
   while (1) {
     wait(1);
     if (INP_PADP & (PB_A | PB_B)) return INP_PADP;
-    if (n > 0) { n--; if (!n) return 0; }
+    if (n > 0) { n--; if (!n) return 0; } else if (!manual) return 0;
   }
 }
 
-// ---------------------------------------------------------------- notes at the top of the picture; '%' and '@' as in flow()
-var note_s[6], note_n[6], note_in, note_out;
-func note(s, n) { lock { if (note_in - note_out < 6) { note_s[note_in % 6] = s; note_n[note_in % 6] = n; note_in++; } } }
+// ---------------------------------------------------------------- notes at the top of the picture, or at the bottom while a list is open; '%' and '@' as in flow()
+var note_s[6], note_n[6], note_in, note_out, note_y;
+func note(s, n) { lock { if (scene != SC_TITLE && note_in - note_out < 6) { note_s[note_in % 6] = s; note_n[note_in % 6] = n; note_in++; } } }
 func notes() {                         // thread TH_TOAST
   var s, w, i;
   while (1) {
@@ -33,7 +33,7 @@ func notes() {                         // thread TH_TOAST
       fill(TX_NOTE, w, ST_NOTE << 12 | ' ');
       puts(TX_NOTE + 1, "✻", ST_GOLD);
       fmt(TX_NOTE + 3, s, ST_NOTE, i);
-      window(W_NOTE, 80 - (w >> 1), 2, w, 1, TX_NOTE);
+      window(W_NOTE, 80 - (w >> 1), note_y + 2, w, 1, TX_NOTE);
       wait(note_in - note_out > 1 ? 50 : 100);
       shut(W_NOTE);
       note_out++;
@@ -50,6 +50,7 @@ table NAMES = {
 table FACES = { A_MOSS, A_PAGU, A_PIP, A_OTTO, A_HOOT, A_BOLT, A_FERN, A_KERNEL_SIT, A_LUMI, A_NULL, A_ORACLE, 0, 0, 0, 0, A_CLAWD_STAND };
 
 func panel(x, y, w, h) {               // cream paper on a brown board
+  note_y = y < 40 ? 43 : 0;
   box(E_UI, x - 2, y - 2, w + 4, h + 4, C_UMBER);
   box(E_UI + 1, x - 1, y - 1, w + 2, h + 2, C_OAK);
   box(E_UI + 2, x, y, w, h, C_PAPER);
@@ -63,44 +64,46 @@ func portrait(who, x, y) {
 const PAGE = 96;                       // columns
 func say(who, s, n) {
   ui_take();
-  panel(4, 66, 152, 28);
-  box(E_UI + 3, 4, 66, 48, 28, C_SAND);
+  panel(4, 70, 152, 24);
+  box(E_UI + 3, 4, 70, 48, 24, C_SAND);
   portrait(who, 28, who == PIP || who == LUMI ? 90 : 94);
-  fill(TX_BOX, PAGE * 12, ST_TEXT << 12 | ' ');
-  window(W_PAGE, 56, 34, PAGE, 12, TX_BOX);
+  fill(TX_BOX, PAGE * 10, ST_TEXT << 12 | ' ');
+  window(W_PAGE, 56, 36, PAGE, 10, TX_BOX);
   puts(puts(puts(TX_BOX, " ", ST_NAME), NAMES[who], ST_NAME), " ", ST_NAME);
   hurry = 1; wait(1); hurry = 0;       // (wait first, so that the press that opened the page does not skip it)
   flow(TX_BOX + PAGE * 2, s, ST_TEXT, n, PAGE);
-  if (manual) puts(TX_BOX + PAGE * 12 - 3, "▼", ST_KEY);
+  if (manual) puts(TX_BOX + PAGE * 10 - 3, "▼", ST_KEY);
   await(manual ? 0 : 100);
 }
 
 // ---------------------------------------------------------------- lists
-var l_c, l_st;                         // for the function that prints one entry: first cell (4 rows of LW), style
+var l_c, l_st, l_soft, l_key;          // for the function that prints one entry: first cell (3 rows of LW); styles: text, soft, strong
 const LW = 66;
 // Shows entries 0..n-1, line(i) prints one and returns its picture (thing, or -1). Returns the chosen one or -1. Stays open like say().
 func pick(title, n, line, i) {
-  var first = 0, k, p, pad, held = 0;
+  var first = 0, k, p, pad, held = 0, x = p_x - VID_CAMX < 80 ? 68 : 4;                                             // on the side where he is not
   ui_take();
   hide(E_UI, 16);
-  panel(36, 14, 88, 56);
-  box(E_UI + 15, 36, 14, 88, 8, C_CRAB);
+  panel(x, 4, 88, 56);
+  box(E_UI + 15, x, 4, 88, 8, C_CRAB);
   fill(TX_BOX, LW, ST_NAME << 12 | ' ');
   puts(TX_BOX + 1, title, ST_NAME);
-  window(W_BOX, 50, 8, LW, 1, TX_BOX);
-  window(W_PAGE, 56, 13, LW, 20, TX_BOX + LW);
+  window(W_BOX, x + 14, 3, LW, 1, TX_BOX);
+  window(W_PAGE, x + 20, 8, LW, 20, TX_BOX + LW);
   while (1) {
     if (i < first) first = i;
     if (i > first + 4) first = i - 4;
-    box(E_UI + 3, 36, 25 + (i - first) * 8, 88, 8, C_BUTTER);
+    box(E_UI + 3, x, 16 + (i - first) * 8, 88, 8, C_BUTTER);
     for (k = 0; k < 5; k++) {
-      l_c = TX_BOX + LW * (1 + k * 4); l_st = k + first == i ? ST_SEL : ST_TEXT;
-      fill(l_c, LW * 4, l_st << 12 | ' ');
+      l_c = TX_BOX + LW * (1 + k * 4); l_st = ST_TEXT; l_soft = ST_SOFT; l_key = ST_KEY;
+      if (k + first == i) { l_st = ST_SEL; l_soft = ST_SEL2; l_key = ST_SEL; }
+      fill(l_c, LW * 4, l_st << 12 | ' '); l_c += LW;
       ENT[E_ICON + k].flags = 0;
-      if (k + first < n) { p = call(line, k + first); if (p >= 0) icon(E_ICON + k, p, 46, 34 + k * 8); }
+      if (k + first < n) { p = call(line, k + first); if (p >= 0) icon(E_ICON + k, p, x + 10, 24 + k * 8); }
     }
     while (1) {
       wait(1);
+      if (!manual) return -1;
       pad = INP_PADP;
       held = INP_PAD & (PB_UP | PB_DOWN) ? held + 1 : 0;
       if (held > 10) { pad |= INP_PAD; held -= 3; }

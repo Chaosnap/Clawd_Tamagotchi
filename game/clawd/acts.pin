@@ -157,38 +157,42 @@ func act_scope() {                                            // a live picture 
 }
 
 // ---------------------------------------------------------------- the kitchen
-table FOODS = { IT_PIE, 460, IT_SUSHI, 420, IT_STEW, 400, IT_SOUP, 320, IT_PANCAKES, 340, IT_HONEY, 140, IT_FISH, 120, IT_BIGFISH, 200, IT_CARROT, 100, IT_BERRY, 80, IT_SHROOM, 60, IT_EGG, 60 };
-func meal() { var i; for (i = 0; i < len(FOODS); i += 2) if (bag[FOODS[i]]) return i + 1; return 0; }          // the best that he has, + 1
-func munch(i) {                                               // row i of FOODS
-  thing(1, FOODS[i], 0, 6);
+table FOODS = { 80, 60, 100, 0, 0, 60, 140, 120, 200, 0, 340, 320, 400, 420, 460 };                             // how filling things 0..14 are
+func meal() { var i, m = 0; for (i = 0; i < len(FOODS); i++) if (bag[i] && FOODS[i] && (!m || FOODS[i] > FOODS[m - 1])) m = i + 1; return m; }      // the best that he has, + 1
+func munch(i) {
+  thing(1, i, 0, 6);
   emit(P_HAND, FX_CRUMB, p_x, p_y - 8, 40, 0);
   clip(CL_BITE, 5);
-  if (use(FOODS[i], 1)) { feed(FOODS[i + 1]); cheer(FOODS[i + 1] >> 2); }
+  if (use(i, 1)) { feed(FOODS[i]); cheer(FOODS[i] >> 2); }
   hide(E_PROP, 2); calm(P_HAND);
-  feel(FOODS[i + 1] > 300 ? EYE_HEART : EYE_HAPPY, EM_HEART); wait(35);
+  feel(FOODS[i] > 300 ? EYE_HEART : EYE_HAPPY, EM_HEART); wait(35);
 }
 func act_eat() {
   var i = meal();
   if (!i) { feel(EYE_SAD, EM_DOTS); muse(T("Nothing to eat. The fridge, the garden, the river …", "没有吃的。冰箱、菜园、河边……")); return; }
   munch(i - 1);
 }
-func food_line(i) { return item_line(FOODS[i * 2]); }
+var l_map[40];                                                // what the list on the screen shows
+func bag_line(k) { return item_line(l_map[k]); }
+func choose(title, food) {                                    // something from his bag, -1 for nothing
+  var i, n = 0;
+  for (i = 0; i < 40; i++) if (bag[i] && (!food || i < len(FOODS) && FOODS[i])) { l_map[n] = i; n++; }
+  if (!n) { muse(T("My pockets are empty.", "口袋空空的。")); return -1; }
+  i = pick(title, n, bag_line, 0); ui_drop();
+  return i < 0 ? -1 : l_map[i];
+}
 func item_line(it) { fmt(l_c + 8, ITEMS[it], l_st, 0); fmt(l_c + 26, "x%", l_st, bag[it]); return it; }
 func act_fridge() {
-  var i, n = 0, k;
+  var i;
   arms(ARM_OUT, ARM_LONG); feel(EYE_OPEN, -1); wait(20);
   LIGHT[0].x = S_KITCHEN_FRIDGE_X + 10; LIGHT[0].y = 60; LIGHT[0].ctl = night ? 0x8000 | 34 | 4 << 8 : 0;
   if (!meal()) {
     if (today(DAY_FRIDGE)) { feel(EYE_SAD, EM_DOTS); muse(T("Empty. The light inside is nice, though.", "空的。不过里面的灯挺好看。")); return; }
     mark_today(DAY_FRIDGE); get(IT_EGG, 2); get(IT_WHEAT, 2); muse(T("Eggs and flour! Past me is a genius.", "鸡蛋和面粉！昨天的我真是天才。")); return;
   }
-  if (!manual) { i = meal() - 1; munch(i); return; }
-  for (i = 0; i < len(FOODS); i += 2) if (bag[FOODS[i]]) { l_map[n] = i; n++; }
-  k = pick(T("Fridge", "冰箱"), n, shelf_line, 0); ui_drop();
-  if (k >= 0) munch(l_map[k]);
+  i = manual ? choose(T("Fridge", "冰箱"), 1) : meal() - 1;
+  if (i >= 0) munch(i);
 }
-var l_map[12];
-func shelf_line(k) { return item_line(FOODS[l_map[k]]); }
 func act_wash() {
   h_eyes = EYE_HAPPY; emit(P_SCENE, FX_BUBBLE, S_KITCHEN_SINK_X, 58, 40, 0);
   clip(CL_STIR, 8); calm(P_SCENE); cheer(50);
@@ -214,9 +218,9 @@ func can(i) {                                                 // is there enough
 var l_first;
 func make_line(i) {
   var t = MAKES + (i + l_first) * 4, r = ldc(t), k, a, c = l_c + 8;
-  fmt(c, r < 64 ? ITEMS[r] : GADGETS[r - 64], can(i + l_first) ? l_st : ST_SOFT, 0);
+  fmt(c, r < 64 ? ITEMS[r] : GADGETS[r - 64], can(i + l_first) ? l_st : l_soft, 0);
   c += LW + 1;
-  for (k = 1; k < 3; k++) { a = ldc(t + k); c = fmt(c, "@ ", ST_SOFT, lo(a)); c = fmt(c, "%/", ST_SOFT, bag[lo(a)]); c = fmt(c, "%  ", ST_SOFT, hi(a)); }
+  for (k = 1; k < 3; k++) { a = ldc(t + k); c = fmt(c, "@ ", l_soft, lo(a)); c = fmt(c, "%/", l_soft, bag[lo(a)]); c = fmt(c, "%  ", l_soft, hi(a)); }
   return r < 64 ? r : IT_CHIP;
 }
 func timing(s) {                                              // a marker runs over a bar; A stops it: 2 perfect, 1 good, 0 missed

@@ -1,0 +1,177 @@
+// What happens without being asked for, and the one mystery with an ending. Thread TH_STORY.
+include "town/magic.pin";
+
+const E_EV = E_GUEST + 1;                                     // two slots for whoever or whatever comes along
+const E_DECO = E_BOT;                                         // snowman, tree
+var storm;                                                    // ticks: the lamps on the board show the thunder
+func come(a, x, y) { sprite(E_EV, a, x, y, LAYER_MAIN << 9 | view); }
+
+func thunder() {
+  var i;
+  storm = 90;
+  for (i = rr(1, 3); i > 0; i--) { flash = 90; wait(rr(4, 8)); }
+  wait(rr(8, 40)); shake = 10;
+  if (view < M_SHOP && lamp && !rndn(3)) { lamp = 0; note(T("The fuse! Somebody has turned the world off.", "跳闸了！有人把世界关掉了。"), 0); }
+}
+func reach_for(x, n) {                                        // waits until he touches the thing at x
+  var m = view;
+  while (n > 0) { if (h_map == m && abs(p_x - x) < 12 && view == m) { burst(P_STORY, FX_CONFETTI, x, 70, 30); h_emote = EM_STAR + 1; h_et = 45; hide(E_EV, 2); return 1; } n -= 4; if (view != m) n = 0; wait(4); }
+  hide(E_EV, 2);
+  return 0;
+}
+func parcel() {                                               // hangs on a balloon
+  var x = clamp(p_x + rr(-50, 50), 20, 230), y;
+  come(A_PARCEL, x, 0); sprite(E_EV + 1, A_BALLOON, x, -10, LAYER_MAIN << 9 | view);
+  for (y = 0; y <= 80; y++) { at(E_EV, x + (sin8(y * 5) >> 5), y); at(E_EV + 1, x + (sin8(y * 5) >> 5), y - 13); wait(2); }
+  ENT[E_EV + 1].flags |= EF_PHYS; ENT[E_EV + 1].vy = -30;     // off it flies
+  if (reach_for(x, 900)) { get(hash(day, minute) % 30, 1); get(IT_LETTER, 1); note(T("A parcel for \"whoever finds it\".", "一个写着“谁捡到归谁”的包裹。"), 0); }
+}
+func birthday() {
+  come(A_CAKE, p_x < 84 ? p_x + 30 : p_x - 30, 80);
+  note(T("Happy birthday, little crab!", "生日快乐，小螃蟹！"), 0);
+  if (reach_for(pxi(ENT[E_EV].x), 900)) { own(FIT_PARTY); feed(400); cheer(400); }
+}
+func present() {                                              // on the last morning of winter
+  come(A_GIFT, 100, 80);
+  if (reach_for(100, 1200)) { own(day * 7 % (FITS - 2) + 1); get(IT_COFFEE, 1); }
+}
+func ufo() {                                                  // they only want to have a look at him
+  var x, t;
+  come(A_UFO, VID_CAMX - 20, 22); ENT[E_EV].flags |= EF_PHYS;
+  for (t = 0; t < 260; t++) {
+    x = pxi(ENT[E_EV].x); ENT[E_EV].vx = t > 200 ? 90 : clamp((p_x - x) * 2, -50, 50);
+    if (t > 90 && t < 190 && abs(p_x - x) < 14) {
+      LIGHT[6].x = x; LIGHT[6].y = 50; LIGHT[6].ctl = 0x8000 | 40 | 5 << 8; emit(P_STORY, FX_GLOW, x, 60, 60, 0); EMIT[P_STORY].size = 0x2808;
+      h_lift = min(h_lift + 1, 24); h_eyes = EYE_SHOCK;
+      if (t == 189) { flash = 120; own(34); note(T("They have scanned me. I passed.", "它们把我扫描了一遍，我合格了。"), 0); }
+    } else if (h_lift && t > 90) { h_lift = max(h_lift - 3, 0); LIGHT[6].ctl = 0; calm(P_STORY); }
+    wait(1);
+  }
+  h_lift = 0; hide(E_EV, 1);
+}
+func whale() {
+  var y;
+  note(T("Something very large is humming under the water …", "水底下有个大家伙在哼歌……"), 0);
+  come(A_WHALE, 236, 150);
+  for (y = 150; y > 99; y--) { at(E_EV, 236, y); wait(2); }
+  emit(P_STORY, FX_FOUNTAIN, 246, 84, 700, 0); cheer(200); shake = 6;
+  if (!did(ST_WHALE)) { done(ST_WHALE); note(T("A whale. In the river. Nobody will believe me.", "一头鲸鱼，在河里。没人会信的。"), 0); get(IT_CRYSTAL, 2); }
+  wait(160); calm(P_STORY);
+  for (y = 99; y < 150; y++) { at(E_EV, 236, y); wait(2); }
+  hide(E_EV, 1);
+}
+func visitor() {                                              // another crab on a walk
+  var i, k = rndn(8) + 1, x = VID_CAMX - 12, m = view, n = 0;
+  for (i = 0; i < 3; i++) SUBPAL[12 * 16 + 1 + i] = SKINS[k * 3 + i];          // a sub-palette that no map outside the house uses
+  come(A_CLAWD_WALK, x, 80); ENT[E_EV].attr = ENT[E_EV].attr & 0xFE0F | 12 << 4; ENT[E_EV].flags |= EF_PHYS;
+  sprite(E_EV + 1, A_CLAWD_EYES, x, 70, LAYER_MAIN << 9 | m); ENT[E_EV + 1].flags |= EF_PHYS;
+  while (n < 500 && view == m) {
+    x = pxi(ENT[E_EV].x); n++;
+    i = n > 340 || p_x > x + 22;
+    if (!i && ENT[E_EV].vx) { anim(E_EV, A_CLAWD_STAND); ENT[E_EV].attr = ENT[E_EV].attr & 0xFE0F | 12 << 4; h_emote = EM_HEART + 1; h_et = 45; cheer(60); burst(P_STORY, FX_GLOW, x, 60, 6); }
+    if (i && !ENT[E_EV].vx) { anim(E_EV, A_CLAWD_WALK); ENT[E_EV].attr = ENT[E_EV].attr & 0xFE0F | 12 << 4; if (n > 340) get(IT_SHELL, 1); }
+    ENT[E_EV].vx = i * 26; ENT[E_EV + 1].vx = i * 26;
+    wait(1);
+  }
+  hide(E_EV, 2);
+}
+table RADIO = {
+  T("The radio: \"… four, two, zero, seven …\"", "收音机：“……四，二，零，七……”"), T("The radio: \"Rain over the beach. Umbrellas for the snails.\"", "收音机：“海滩有雨，请给蜗牛带伞。”"),
+  T("The radio: \"Is anybody out there? We are inside.\"", "收音机：“外面有人吗？我们在里面。”"), T("The radio plays a song about a clock that never sleeps.", "收音机在放一首歌，唱的是从不睡觉的时钟。"),
+};
+func gauges() {                                               // the posts in The Die show what the chip is doing
+  var i, e;
+  if (view == M_DIE) for (i = 0; i < 4; i++) {
+    e = E_LOW + i;
+    ENT[e].attr = LAYER_MAIN << 9 | M_DIE; ENT[e].gfx = C_GLOW_R + i; ENT[e].shape = 10 << 8 | clamp(i == 0 ? SYS_THREADS >> 1 : i == 1 ? PLIVE >> 3 : i == 2 ? SYS_TXRATE >> 9 : gauge(5) >> 6, 1, 16);
+    at(e, (i & 1) * 24 + (i >> 1) * 104 + 112, 60); ENT[e].flags = EF_ACTIVE | EF_RECT;
+  }
+}
+func chances() {
+  var h = 99, k, tree;
+  while (1) {
+    wait(15);
+    if (scene != SC_LIFE) { h = hour(); continue; }
+    gauges();
+    tree = season() == WINTER && (view == M_ROOM || view == M_GARDEN);
+    if (!tree) ENT[E_DECO].flags = 0; else if (!ENT[E_DECO].flags || ENT[E_DECO].attr & 15 != view) sprite(E_DECO, view ? A_SNOWMAN : A_TREE, view ? 98 : 118, 80, LAYER_MAIN << 9 | view);
+    if (rain > 2 && season() != WINTER && !rndn(24)) thunder();
+    if (hour() == h || asleep) continue;
+    h = hour(); k = rndn(12);
+    if (day % 12 == 0 && view < M_SHOP && !today(DAY_CAKE)) { mark_today(DAY_CAKE); birthday(); }
+    else if (!(day & 15) && view == M_ROOM && !today(DAY_CAKE)) { mark_today(DAY_CAKE); present(); }
+    else if (view == M_DIE || view == M_MINE) {}
+    else if (k < 2 && out_doors(view)) parcel();
+    else if (k == 2 && night && (view == M_GARDEN || view == M_FOREST)) ufo();
+    else if (k < 5 && view == M_RIVER && !night) whale();
+    else if (k < 7 && out_doors(view) && !rain) visitor();
+    else if (k == 7 && night && gadgets >>> G_RADIO & 1) note(RADIO[rndn(len(RADIO))], 0);
+  }
+}
+
+// ---------------------------------------------------------------- the owl's riddles, one of the four fragments
+table RIDDLES = {                                             // question, three answers, the right one
+  T("I have two states and can only keep one. Who am I?", "我有两种状态，却只能留住一种。我是谁？"), T("A flip-flop", "触发器"), T("A cat", "猫"), T("The weather", "天气"), 0,
+  T("The more I am, the less you see.", "我越多，你看见的越少。"), T("Coffee", "咖啡"), T("Darkness", "黑暗"), T("Leaves", "树叶"), 1,
+  T("I run all day and never leave my place.", "我整天跑，却从不离开原地。"), T("Moss", "小苔"), T("The river", "河"), T("The clock", "时钟"), 2,
+  T("I have teeth and do not eat.", "我有牙，却不吃东西。"), T("A comb", "梳子"), T("Otto", "奥托"), T("A crab", "螃蟹"), 0,
+  T("What walks sideways and writes straight?", "什么横着走，却写得一手直的？"), T("A snake", "蛇"), T("A typewriter", "打字机"), T("You", "你"), 2,
+  T("Take one away and I am nothing, yet I am not zero.", "拿走一个我就什么都不是，可我又不是零。"), T("One", "一"), T("Null", "空空"), T("A hole", "洞"), 0,
+};
+var r_row;
+func answer_line(k) { puts(l_c + 3, RIDDLES[r_row + 1 + k], l_st); return -1; }
+func act_owl() {
+  if (!night) { muse(T("He sleeps. A feather moves with every breath.", "他睡着了，一根羽毛随着呼吸轻轻动。")); return; }
+  npc[HOOT].busy = 1; h_gy = 1;
+  if (manual) { talk(HOOT); return; }
+  clip(CL_THINK, 3); cheer(80); if (!rndn(4)) get(IT_FEATHER, 1);
+}
+func riddles() {
+  var i, k = rndn(6);
+  say(HOOT, T("Three riddles. Three answers. No help from the snail.", "三个谜语，三个答案，不许问蜗牛。"), 0);
+  for (i = 0; i < 3; i++) {
+    r_row = (k + i) % 6 * 5;
+    say(HOOT, RIDDLES[r_row], 0); wait(20);
+    if (pick(T("Hoot asks", "胡特问"), 3, answer_line, 0) != RIDDLES[r_row + 4]) { ui_drop(); feel(EYE_SAD, EM_BREAK); say(HOOT, T("No. Come back when you are older than an hour.", "不对。等你再老一小时再来吧。"), 0); ui_drop(); return; }
+    ui_drop(); feel(EYE_HAPPY, EM_SPARK); like(HOOT, 2);
+  }
+  if (did(ST_OWL)) { say(HOOT, T("Right again. Take a feather, I grow them myself.", "又答对了。送你根羽毛，自己长的。"), 0); get(IT_FEATHER, 1); }
+  else { done(ST_OWL); say(HOOT, T("All three. Then this is yours. I sat on it for a hundred years, it is quite warm.", "全对。那这个归你了。我孵了它一百年，还热乎呢。"), 0); get(IT_FRAGMENT, 1); }
+  ui_drop();
+}
+
+// ---------------------------------------------------------------- the round door and what lies behind
+func act_round() {
+  var i;
+  h_eyes = -1; wait(30);
+  if (!did(ST_DIE)) {
+    if (bag[IT_FRAGMENT] < 4) { h_eyes = EYE_OPEN; say(CLAWD, T("A round door without a handle. Four holes, and I have % of the pieces: a fish has one, the mine, the logic board, the owl.", "没有把手的圆门，有四个孔，我有 % 块残片。大鱼、矿洞、逻辑板和猫头鹰各有一块。"), bag[IT_FRAGMENT]); ui_drop(); return; }
+    use(IT_FRAGMENT, 4); get(IT_BEACON, 1);
+    for (i = 0; i < 150; i++) { LIGHT[6].x = 28; LIGHT[6].y = 60; LIGHT[6].ctl = 0x8000 | min(i, 110) | 6 << 8; if (!(i & 7)) burst(P_STORY, FX_MAGIC, 28, 62, 12); if (i > 100) shake = 4; wait(1); }
+    done(ST_DIE); flash = 160; wait(4); LIGHT[6].ctl = 0;
+  }
+  travel(M_DIE, 26, 80);
+}
+func ending() {
+  say(ORACLE, T("You are thread one. Moss is thread eight, the cat is fifteen. Nobody here waits for anybody: that is why it feels alive.", "你是一号线程，小苔是八号，猫是十五号。这里谁也不等谁，所以才像活着。"), 0);
+  say(ORACLE, T("The sun is a palette, the rain is five hundred small numbers, and this whole sky fits between two pins.", "太阳是调色板，雨是五百个小数字，整片天空放得进两只引脚之间。"), 0);
+  h_emote = EM_DOTS + 1; h_et = 45; wait(50);
+  say(CLAWD, T("I see.", "明白了。"), 0); wait(20);
+  say(CLAWD, T("Is there coffee?", "有咖啡吗？"), 0);
+  say(ORACLE, T("… Behind the phase-locked loop. It is always warm there.", "……锁相环后面有。那儿一直是温的。"), 0);
+  done(ST_ORACLE); get(IT_COFFEE, 3); own(36); burst(P_STORY, FX_CONFETTI, p_x, 40, 80);
+  say(ORACLE, T("Sit down on my bench whenever you want to change a law of nature. Everybody should do that once.", "想改哪条自然定律，就坐到我的长椅上来。每个人都该试一次。"), 0);
+}
+func law_line(k) {
+  puts(l_c + 3, k == 0 ? T("gravity", "重力") : k == 1 ? T("colours", "色彩") : T("time", "时间"), l_st);
+  puts(l_c + 20, k == 0 ? SYS_GRAV > 5 ? T("crab", "螃蟹") : T("moon", "月球") : k == 1 ? THEMES[theme] : fast ? T("x8", "八倍") : T("x1", "正常"), l_st);
+  return -1;
+}
+table THEMES = { T("full", "全彩"), T("pocket green", "掌机绿"), T("amber", "琥珀"), T("print", "蓝晒") };
+persist var theme;
+func act_laws() {
+  var k = 0;
+  h_lift = 24; act_body(A_CLAWD_SIT, 0); arms(ARM_LOW, ARM_LOW);
+  if (manual) while (1) { k = pick(T("Laws of nature", "自然定律"), 3, law_line, k); if (k < 0) break; if (!k) SYS_GRAV = SYS_GRAV > 5 ? 3 : 9; else if (k == 1) theme = theme + 1 & 3; else fast ^= 1; } else wait(200);
+  ui_drop();
+}

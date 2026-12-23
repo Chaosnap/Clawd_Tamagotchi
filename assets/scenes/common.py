@@ -190,5 +190,4 @@ F_BEAN = art("................", "................", "................", "......
              "..AAaAAAAAABA...", "..AAAAAAAABBB...", ".AAAAAAAAABBBB..", ".AAAAAAAABBBBB..", "AAAAAAABBBBBBBB.", "AAABBBBBBBBBNBB.", ".BBBBBBBBNNNNB..", "..NNNNNNNNNNN...")
 
 TILES = [TileSet("WATER", WATER), TileSet("LADDER", LADDER), TileSet("CROP", CROP), TileSet("BUSH", BUSH), TileSet("SHROOM", SHROOM), TileSet("ROCK", ROCK), TileSet("ORE", ORE), TileSet("LAVA", LAVA),
-         TileSet("CRYSTAL", CRYSTAL), TileSet("BEAM", BEAM), TileSet("F_PLANT", F_PLANT), TileSet("F_POSTER", F_POSTER), TileSet("F_RUG", F_RUG), TileSet("F_LAMP", F_LAMP), TileSet("F_TANK", F_TANK),
-         TileSet("F_RECORD", F_RECORD), TileSet("F_LIGHTS", F_LIGHTS), TileSet("F_BEAN", F_BEAN)]
+         TileSet("CRYSTAL", CRYSTAL), TileSet("BEAM", BEAM)]

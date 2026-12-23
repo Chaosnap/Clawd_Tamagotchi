@@ -1,0 +1,112 @@
+// Saved games. They live in the last 512 KB of the board's own flash, which the bitstream never touches; the hardware
+// (rtl/io/flash_ctrl.sv) cannot reach anything else. Four places of two 64 KB sectors each: three to choose from and one for
+// the nights. Saving overwrites the older half of a place, and the page that makes it valid is written last,
+// so a power cut never costs the game that was there before.
+include "story/story.pin";
+
+record half[8] { seq, sday, sminute, slevel };                // what the sectors hold; seq 0: nothing that fits this program
+persist var autosave;                                         // every night into place 3; off until somebody switches it on
+var saving;
+const SAVE_MAGIC = 0xC1A3, MESSAGE = 0xC1B0;                  // FBUF[127] survives a restart and says what to do then: sector + 1, or 9: a new world
+const NIGHTS = 3, NEW_WORLD = 9;
+
+func fl_do(page, cmd) { while (FSTAT & 1) {} FPAGE = page; if (cmd > 1) { FARM = 0xC1A0; FARM = 0x5AFE; } FCMD = cmd; }
+func fl_read(page) { fl_do(page, 1); while (FSTAT & 1) {} }
+func look_in(i) {                                             // reads the first page of sector i
+  fl_read(i << 8);
+  half[i].seq = FBUF[0] == SAVE_MAGIC && FBUF[1] == save_id() ? FBUF[2] : 0;
+  half[i].sday = FBUF[4]; half[i].sminute = FBUF[5]; half[i].slevel = FBUF[6];
+}
+func newest(i, n) {                                           // among n sectors from i on, -1: none
+  var b = -1;
+  while (n > 0) { if (half[i].seq && (b < 0 || ltu(half[b].seq, half[i].seq))) b = i; i++; n--; }
+  return b;
+}
+func read_all(i, keep) {                                      // the pages of sector i: is everything there? "keep" makes them the state of the world
+  var p = i << 8, k, a = 0, s = 0, q = 0, s0, q0;
+  fl_read(p); s0 = FBUF[3]; q0 = FBUF[7];
+  while (a < save_len()) {
+    p++; fl_read(p);
+    for (k = 0; k < 128; k++) { s += FBUF[k]; q += s; if (keep && a < save_len()) poke(a, FBUF[k]); a++; }
+  }
+  FBUF[127] = 0;
+  return s == s0 && q == q0;
+}
+func write_all(k) {                                           // saves into place k, 0 if that failed
+  var i = k * 2, p, j, a = 0, s = 0, q = 0, n = newest(0, 8);
+  n = n < 0 ? 1 : half[n].seq + 1;
+  if (ltu(half[i + 1].seq, half[i].seq)) i++;                 // the older one
+  half[i].seq = 0; p = i << 8;
+  fl_do(p, 2);
+  do { wait(1); } while (FSTAT & 1);
+  lock {                                                      // for a few thousandths of a second the world stands still, so that everything fits together
+    while (a < save_len()) {
+      p++;
+      for (j = 0; j < 128; j++) { FBUF[j] = peek(a); s += FBUF[j]; q += s; a++; }
+      fl_do(p, 3); while (FSTAT & 1) {}
+    }
+    FBUF[0] = SAVE_MAGIC; FBUF[1] = save_id(); FBUF[2] = n; FBUF[3] = s; FBUF[4] = day; FBUF[5] = minute; FBUF[6] = level; FBUF[7] = q;
+    fl_do(i << 8, 3); while (FSTAT & 1) {}
+  }
+  look_in(i);
+  if (!read_all(i, 0)) half[i].seq = 0;
+  return half[i].seq;
+}
+func saver(k) {                                               // thread TH_GUEST: k = place, or place + 8 to empty it
+  var i;
+  if (k & 8) { for (i = k * 2 - 16; i < k * 2 - 14; i++) { fl_do(i << 8, 2); do { wait(1); } while (FSTAT & 1); half[i].seq = 0; } }
+  else note(write_all(k) ? T("Saved. The world is safe.", "已存档，世界安全了。") : T("The memory chip does not answer.", "存储芯片没有回应。"), 0);
+  saving = 0;
+}
+func save(k) { if (!saving) { saving = 1; spawn(TH_GUEST, saver, k); } }
+
+func restarter(m) {                                           // everything stops and thread 0 begins again
+  var i;
+  fade(0);
+  FBUF[127] = MESSAGE + m;
+  lock { for (i = 0; i < 32; i++) if (i != tid()) kill(i); }
+  reboot();
+}
+func restart(m) { while (saving) wait(1); spawn(TH_GUEST, restarter, m); while (1) wait(9); }
+
+func boot() {                                                 // finds the world that goes on; returns 1 if somebody has just chosen one
+  var i, m = FBUF[127] - MESSAGE;
+  FBUF[127] = 0;
+  for (i = 0; i < 8; i++) look_in(i);
+  if (geu(m, NEW_WORLD + 1) || !m) m = 0;
+  if (m && m < NEW_WORLD) if (!read_all(m - 1, 1)) m = 0;
+  if (!m) while (1) { i = newest(0, 8); if (i < 0) break; if (read_all(i, 0)) { read_all(i, 1); break; } half[i].seq = 0; }
+  return m;
+}
+
+// ---------------------------------------------------------------- the page in the menu
+func yes_line(k) { puts(l_c + 8, k ? T("No, back", "不，返回") : T("Yes", "是的"), l_st); return -1; }
+func sure(s) { return !pick(s, 2, yes_line, 1); }
+func place_line(k) {
+  var i, c;
+  if (k > NIGHTS) { puts(l_c + 2, T("save every night by itself", "每晚自动存档"), l_st); puts(l_c + 50, autosave ? T("on", "开") : T("off", "关"), l_st); return IT_BATTERY; }
+  i = newest(k * 2, 2);
+  if (k == NIGHTS) puts(l_c + 8, T("night", "自动档"), l_st); else fmt(l_c + 8, T("game %", "存档 %"), l_st, k + 1);
+  if (i < 0) puts(l_c + 20, T("- empty -", "（空）"), l_soft);
+  else {
+    c = fmt(l_c + 20, T("day %  ", "第 % 天  "), l_st, half[i].sday); c = two(c, half[i].sminute / 60, l_st); c = puts(c, ":", l_st); two(c, half[i].sminute % 60, l_st);
+    fmt(l_c + 40, "Lv%", l_st, half[i].slevel);
+    if (i == newest(0, 8)) puts(l_c + 48, T("newest", "最新"), l_key);
+  }
+  return IT_CHIP;
+}
+func deed_line(k) { puts(l_c + 8, k == 0 ? T("save the world here", "把世界存在这里") : k == 1 ? T("go on from here", "从这里继续") : T("delete", "删除"), l_st); return -1; }
+func saves() {
+  var k = 0, j, i;
+  while (1) {
+    k = pick(T("Saved games", "存档管理"), 5, place_line, k);
+    if (k < 0) return;
+    if (k > NIGHTS) { autosave ^= 1; continue; }
+    i = newest(k * 2, 2);
+    j = pick(T("This game:", "这个存档："), i < 0 ? 1 : 3, deed_line, 0);
+    if (j == 0) { if (i < 0 || sure(T("Write over it?", "覆盖原来的存档？"))) save(k); }
+    else if (j == 1) { if (sure(T("What is not saved gets lost.", "没存的进度会丢失，确定吗？"))) restart(i + 1); }
+    else if (j == 2) { if (sure(T("Delete it for good?", "真的要删掉吗？"))) save(k + 8); }
+    while (saving) wait(1);
+  }
+}

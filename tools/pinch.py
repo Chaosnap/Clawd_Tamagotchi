@@ -12,6 +12,7 @@ import os
 import re
 import sys
 import unicodedata
+import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import isa
@@ -449,7 +450,8 @@ BUILTIN = {  # name: (number of arguments, instruction, gives a value)
     "max": (2, "MAXS", 1), "abs": (1, "ABS", 1), "sgn": (1, "SGN", 1), "neg": (1, "NEG", 1), "mulq8": (2, "MULQ8", 1), "mulh": (2, "MULH", 1),
     "ltu": (2, "LTU", 1), "geu": (2, "GEU", 1), "sxt8": (1, "SXT8", 1), "swapb": (1, "SWAPB", 1), "ldc": (1, "LDC", 1), "dbg": (1, "DBG", 0),
 }
-SPECIAL = {"spawn", "call", "cos8", "lo", "hi", "peek", "poke", "len", "addr", "lang"}
+SPECIAL = {"spawn", "call", "cos8", "lo", "hi", "peek", "poke", "len", "addr", "lang", "pairs", "reboot", "save_id", "save_len"}
+PAIR0 = 0x90  # text bytes from here on stand for two others, see Compiler.pack()
 BINOP = {"+": "ADD", "-": "SUB", "*": "MUL", "/": "DIVU", "%": "MODU", "&": "AND", "|": "OR", "^": "XOR", "<<": "SHL", ">>": "SAR", ">>>": "SHR",
          "==": "EQ", "!=": "NE", "<": "LTS", "<=": "LES", ">": "GTS", ">=": "GES"}
 NEGATED = {"==": "!=", "!=": "==", "<": ">=", ">=": "<", ">": "<=", "<=": ">"}
@@ -463,12 +465,13 @@ FOLD = {"+": lambda a, b: a + b, "-": lambda a, b: a - b, "*": lambda a, b: a * 
 
 # ---------------------------------------------------------------------- compiler
 class Compiler:
-    def __init__(self, root, lang=1, code_words=18432, compact=True):
+    def __init__(self, root, lang=1, code_words=20480, compact=True):
         self.root, self.lang, self.code_words, self.compact = root, lang, code_words, compact
         self.nest = 3                       # how deep shared pieces may call each other
         self.shared = []
         self.sym, self.files, self.glyphs, self.busy = {}, [], {}, set()
-        self.funcs, self.strings = {}, {}
+        self.funcs, self.strings, self.pairs = {}, {}, []
+        self.sym["PAIR0"] = dict(kind="const", value=PAIR0, pos=("built-in", 0), name="PAIR0")
         self.warnings = []
 
     def include(self, name):
@@ -614,7 +617,7 @@ class Compiler:
         return self.glyphs[ch]
 
     def encode(self, s, pos):
-        """Packed words of a string."""
+        """Bytes of a string without the 0 at its end. 256 is added to the second byte of a wide character, which is not text by itself."""
         b = []
         for ch in s:
             o = ord(ch)
@@ -624,8 +627,40 @@ class Compiler:
                 b.append(o - 0xE000 + 0x10)
             else:
                 g = self.glyph(ch, pos)
-                b += [g] if g < 256 else [g >> 8, g & 255]
-        b += [0, 0] if len(b) % 2 == 0 else [0]
+                b += [g] if g < 256 else [g >> 8, 256 + (g & 255)]
+        return b
+
+    def pack(self, strs):
+        """Codes the most frequent pairs of bytes as one byte, PAIR0 and up; the table of the pairs is self.pairs. The first of a pair is
+        always a plain byte, only the second may be a code again, so whoever reads the text has to remember just one byte.
+        The end of a string, '@' (it switches to another string) and a second byte that is 0 never become part of a pair."""
+        self.pairs = []
+        while len(self.pairs) < 256 - PAIR0:
+            count = {}
+            for t in strs:
+                last = None
+                for i in range(len(t) - 1):
+                    p = (t[i], t[i + 1])
+                    if p[0] >= PAIR0 or p[0] == 64 or p[1] == 256 or last == (i - 1, p):
+                        last = None
+                        continue
+                    count[p] = count.get(p, 0) + 1
+                    last = (i, p)
+            best = max(count, key=lambda p: (count[p], p), default=None)
+            if best is None or count[best] < 4:
+                break
+            code = PAIR0 + len(self.pairs)
+            self.pairs.append((best[0] | (best[1] & 255) << 8))
+            for t in strs:
+                i = 0
+                while i < len(t) - 1:
+                    if (t[i], t[i + 1]) == best:
+                        t[i:i + 2] = [code]
+                    i += 1
+
+    @staticmethod
+    def words(t):
+        b = [x & 255 for x in t] + ([0, 0] if len(t) % 2 == 0 else [0])
         return [b[i] | b[i + 1] << 8 for i in range(0, len(b), 2)]
 
     # -------------------------------------------------------------- reachability
@@ -642,7 +677,7 @@ class Compiler:
         """Everything a function or table mentions, with macros expanded."""
         if "uses" in d:
             return d["uses"]
-        names, strs, spawns, calls, waits, writes = set(), [], [], [], [False], set()
+        names, strs, spawns, calls, waits, writes, pairs = set(), [], [], [], [False], set(), [False]
 
         def visit(n):
             if n.k == "str":
@@ -660,12 +695,14 @@ class Compiler:
                     calls.append(n.a)
                 elif n.a == "wait":
                     waits[0] = True
+                elif n.a == "pairs":
+                    pairs[0] = True
                 elif n.a == "spawn" and len(n.b) == 3 and n.b[1].k == "name":
                     spawns.append((n.b[1].a, self.const(n.b[0]) is not None))
                 elif n.a == "call" and n.b:
                     calls.append(self.targets(n.b[0], len(n.b) - 1))
         self.walk(d["body"] if d["kind"] == "func" else d["items"], visit)
-        d["uses"] = dict(names=names, strs=strs, spawns=spawns, calls=calls, waits=waits[0], writes=writes)
+        d["uses"] = dict(names=names, strs=strs, spawns=spawns, calls=calls, waits=waits[0], writes=writes, pairs=pairs[0])
         return d["uses"]
 
     def targets(self, e, n):
@@ -707,6 +744,13 @@ class Compiler:
         self.include(main)
         live = self.reach()
         self.live = live
+        self.packed = any(self.uses(self.sym[n])["pairs"] for n in live if self.sym[n]["kind"] == "func")
+        if self.packed:                     # narrow symbols of the text get the codes below PAIR0
+            for n in live:
+                for s in self.uses(self.sym[n])["strs"] if self.sym[n]["kind"] in ("func", "table") else []:
+                    for ch in s.a:
+                        if ord(ch) > 126 and not 0xE000 <= ord(ch) < 0xE010 and PAIR0 <= self.glyph(ch, s.pos) < 256:
+                            fail(s.pos, "too many different narrow symbols in the text")
         # data memory: the save image first
         addr, words = 0, []
         for persist in (True, False):
@@ -760,27 +804,36 @@ class Compiler:
         self.shared = []
         if self.compact:
             self.factor(order)
-        self.where = {}
-        for n in order + self.shared:
-            f = self.funcs[n]
-            self.where[n] = pc
-            pc = f.place(pc)
+        self.where, self.code_start = {}, pc
         order += self.shared
+        size = {n: self.funcs[n].place(0) for n in order}
+        rest, order, edge = order, [], isa.SEGMENT
+        while rest:                                            # no function may lie across a multiple of 16K words
+            room = edge - pc
+            n = next((n for n in rest if size[n] <= room), None)
+            if n is None:
+                pc, edge = edge, edge + isa.SEGMENT
+                continue
+            rest.remove(n)
+            order.append(n)
+            self.where[n] = pc
+            pc = self.funcs[n].place(pc)
         self.code_end = pc
-        if pc > isa.PROGRAM_WORDS:
-            fail(None, f"the instructions end at {pc}, they must stay below {isa.PROGRAM_WORDS}")
-        self.str_pc = {}
+        self.str_pc, text = {}, {}
         for n in order + self.tables:
             for s in (self.funcs[n].strings if n in self.funcs else self.uses(self.sym[n])["strs"]):
-                if s.a not in self.str_pc:
-                    self.strings[s.a] = self.encode(s.a, s.pos)
-                    k = len(self.strings[s.a])
-                    if addr + k <= DATA_WORDS:
-                        self.str_pc[s.a] = isa.LDC_DATA + addr
-                        addr += k
-                    else:
-                        self.str_pc[s.a] = pc
-                        pc += k
+                if s.a not in text:
+                    text[s.a] = self.encode(s.a, s.pos)
+        if self.packed:
+            self.pack(list(text.values()))
+        self.strings = {s: self.words(t) for s, t in text.items()}
+        for s, ws in [(None, self.pairs)] + list(self.strings.items()):
+            if addr + len(ws) <= DATA_WORDS:
+                self.str_pc[s] = isa.LDC_DATA + addr
+                addr += len(ws)
+            else:
+                self.str_pc[s] = pc
+                pc += len(ws)
         self.total, self.data_used = pc, addr
         self.link(order)
         return self
@@ -1048,6 +1101,12 @@ class Compiler:
             return self.where[name]
         if kind == "str":
             return self.str_pc[name]
+        if kind == "pairs":
+            return self.str_pc[None] - PAIR0
+        if kind == "save_len":
+            return self.save_words
+        if kind == "save_id":                                  # a saved game fits if the saved variables are the same
+            return zlib.crc32(";".join(f"{n}:{d['words']}" for n, d in self.sym.items() if d.get("persist") and "words" in d).encode()) & 0xFFFF
         if kind == "table":
             return self.sym[name]["base_pc"]
         return self.init_pc
@@ -1068,7 +1127,7 @@ class Compiler:
             code[self.init_pc + 2 * i], code[self.init_pc + 2 * i + 1] = a, v
         for n in order:
             self.funcs[n].emit(code, self.lines)
-        for s, ws in self.strings.items():
+        for s, ws in [(None, self.pairs)] + list(self.strings.items()):
             a = self.str_pc[s]
             if a >= isa.LDC_DATA:
                 self.data[a - isa.LDC_DATA:a - isa.LDC_DATA + len(ws)] = ws
@@ -1125,10 +1184,10 @@ class Compiler:
                            glyphs={c: ch for ch, c in self.glyphs.items()}), f, ensure_ascii=False, indent=1)
 
     def report(self):
-        st = sum(len(w) for s, w in self.strings.items())
+        st = sum(len(w) for s, w in self.strings.items()) + len(self.pairs)
         tb = sum(len(self.sym[n]["items"]) for n in self.tables)
-        return (f"code {self.total} of {self.code_words} words, data {self.data_used} of {DATA_WORDS}: {self.total - self.where['__start']  - sum(len(w) for s, w in self.strings.items() if self.str_pc[s] < isa.LDC_DATA)} instructions "
-                f"({sum(self.funcs[n].size for n in self.shared)} in {len(self.shared)} shared pieces), {tb} tables, {st} text, {self.data_words} variables (saved {self.save_words} of {SAVE_WORDS}), locals {self.max_tls} of {isa.TLS_WORDS}, "
+        return (f"code {self.total} of {self.code_words} words, data {self.data_used} of {DATA_WORDS}: {self.code_end - self.where['__start']} instructions "
+                f"({sum(self.funcs[n].size for n in self.shared)} in {len(self.shared)} shared pieces), {tb} tables, {st} text ({len(self.pairs)} pairs), {self.data_words} variables (saved {self.save_words} of {SAVE_WORDS}), locals {self.max_tls} of {isa.TLS_WORDS}, "
                 f"stack {self.max_ds} of {isa.STACK_DEPTH}, calls {self.max_rs} of {isa.RSTACK_DEPTH}, "
                 f"{len(self.glyphs)} special characters")
 
@@ -1799,6 +1858,16 @@ class Function:
             self.expr(e.b[0])
             self.op("CALLI", t)
             return True
+        if name in ("pairs", "save_id", "save_len"):
+            self.args(e, 0)
+            self.op("LIT", (name, ""))
+            return True
+        if name == "reboot":                                   # thread 0 starts again at address 0, a jump to the start-up code
+            self.args(e, 0)
+            self.op("LIT", 0)
+            self.op("LIT", 0)
+            self.op("SPAWN")
+            return False
         if name == "cos8":
             self.args(e, 1)
             self.op("ADDI", 64)
@@ -2110,7 +2179,7 @@ class StartUp(Function):
         return {"main"}
 
 
-def build(main, lang="zh", code_k=18, root=None, compact=True):
+def build(main, lang="zh", code_k=20, root=None, compact=True):
     root = root or os.path.join(ROOT, "game")
     c = Compiler(root, {"en": 0, "zh": 1}[lang], code_k * 1024, compact)
     c.sym_root = root
@@ -2121,7 +2190,7 @@ def main():
     ap = argparse.ArgumentParser(description="Pinch compiler")
     ap.add_argument("source")
     ap.add_argument("--lang", choices=["en", "zh"], default="zh")
-    ap.add_argument("--code-k", type=int, default=18, help="code memory in units of 1024 words")
+    ap.add_argument("--code-k", type=int, default=20, help="code memory in units of 1024 words")
     ap.add_argument("--quick", action="store_true", help="do not look for repeated code (faster, larger program)")
     ap.add_argument("--mem", default=os.path.join(ROOT, "mem"))
     ap.add_argument("--build", default=os.path.join(ROOT, "build"))

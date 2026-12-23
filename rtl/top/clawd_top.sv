@@ -3,7 +3,7 @@
 `default_nettype none
 module clawd_top #(
   parameter int CLK_MHZ     = 80,    // system clock, a multiple of 10 from 60 to 120
-  parameter int CODE_K   = 18,
+  parameter int CODE_K   = 20,
   parameter int GFX_K    = 14,
   parameter int WORLD_K  = 12,
   parameter int N_PART      = 512,

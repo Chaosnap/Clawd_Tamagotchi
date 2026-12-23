@@ -1,0 +1,84 @@
+// Crab Runner: the track is built in front of him and forgotten behind him. The map is a ring of 64 columns.
+include "play/common.pin";
+
+enum { R_COIN = 1, R_CUP, R_BUG, R_HARD };
+var r_col, r_run, r_gap, r_next, r_beam, r_slot, r_v, r_dash, r_dead;
+func put(k, a, dx, y, vx) {                                   // a thing over the column that is being built
+  var e = E_PROP + r_slot;
+  r_slot = (r_slot + 1) % 24;
+  sprite(e, a, (r_col << 3) + dx, y, LAYER_MAIN << 9 | M_TRACK);
+  if (k == R_CUP) item_pic(e, IT_COFFEE);
+  ENT[e].vx = vx; ENT[e].u0 = k; ENT[e].box = k == R_HARD ? (a == A_BAT ? 5 : 11) << 8 | 4 : 8 << 8 | 5;
+  ENT[e].flags = EF_ACTIVE | EF_SENSE | EF_PHYS;
+}
+func lay() {                                                  // one more column
+  var c = cell(M_TRACK, r_col & 63, 0), i;
+  for (i = 0; i < 768; i += 64) WORLD[c + i] = 0;
+  if (r_gap) { r_gap--; if (!r_gap) r_run = 0x100 + 14 + rndn(20); }
+  else {
+    i = (r_col >> 6 & 1 ? T_SANDY : T_GROUND) + (r_run > 255 ? 4 : r_run == 1 ? 5 : r_col & 3) | 0x4000;
+    WORLD[c + 640] = i; WORLD[c + 704] = i + T_GROUND_W;
+    r_run = (r_run & 255) - 1;
+    if (!r_run) { r_gap = 3 + r_v / 40; r_next = r_gap + 8; for (i = 0; i < 3; i++) put(R_COIN, A_COIN, i * 12 + 8, i & 1 ? 48 : 54, 0); }
+  }
+  if (r_beam) { r_beam--; WORLD[c + 448] = T_BEAM | 0x8000; if (r_beam & 1) put(R_COIN, A_COIN, 4, 52, 0); }
+  if (r_next) r_next--;
+  else if (r_run > 3) {
+    r_next = 8 + r_v / 14 + rndn(5);
+    switch (rndn(min(3 + g_score / 40, 9))) {
+      case 0: for (i = 0; i < 4; i++) put(R_COIN, A_COIN, i * 11, 78, 0);
+      case 1: put(R_HARD, A_CACTUS, 8, 80, 0);
+      case 2: { put(R_HARD, A_CRATE, 8, 80, 0); put(R_COIN, A_COIN, 8, 52, 0); }
+      case 3: put(R_BUG, A_BUG, 24, 80, -18);
+      case 4: r_beam = 10;
+      case 5: put(R_HARD, A_BOULDER, 60, 80, -48);
+      case 6: put(R_HARD, A_BAT, 40, 71, -26);
+      case 7: { put(R_HARD, A_CACTUS, 4, 80, 0); put(R_HARD, A_CACTUS, 17, 80, 0); }
+      default: put(R_CUP, A_ITEM, 8, 60, 0);
+    }
+  }
+  r_col++;
+}
+func touch(e) {
+  var k = ENT[e].u0, x = pxi(ENT[e].x), y = pxi(ENT[e].y) - 4;
+  switch (k) {
+    case R_COIN: { g_coins++; burst(P_GAME, FX_GLOW, x, y, 3); }
+    case R_CUP: { r_dash = 150; feel(EYE_STAR, EM_SPARK); }
+    default: {
+      if (!r_dash) if (k == R_BUG && ENT[E_HERO].vy > 0 && p_y < 79) ENT[E_HERO].vy = -130; else { r_dead = 1; return; }
+      burst(P_GAME, FX_CRUMB, x, y, 14); g_coins += 2;
+    }
+  }
+  ENT[e].flags = 0;
+}
+func runner() {
+  var i, e, t, x, far;
+  do {
+    r_col = 0; r_run = 40; r_gap = 0; r_next = 26; r_beam = 0; r_v = 66; r_dash = 0; r_dead = 0; g_score = 0; t = 0; far = 0;
+    for (i = 0; i < 30; i++) lay();
+    enter(M_TRACK, 44, 80); SYS_GRAV = 12; VID_CAMX = 0; VID_CAMY = 0; h_left = 0;
+    strip(T("Up: jump, hold it to jump higher     Down: duck, or fall faster     X: stop", "上：跳，按住跳得更高     下：蹲下，空中快落     X：停"));
+    while (!r_dead) {
+      wait(1); t++;
+      if (enough()) break;
+      if (!(t & 15) && r_v < 150) r_v++;
+      if (r_dash) { r_dash--; emit(P_GAME2, FX_SPARK, p_x - 6, p_y - 6, r_dash ? 300 : 0, 0); }
+      ENT[E_HERO].vx = r_v + (r_dash ? 50 : 0);
+      leap(150);
+      if (INP_PAD & PB_DOWN) { ENT[E_HERO].box = 8 << 8 | 5; act_body(A_CLAWD_DUCK, 0); if (!(ENT[E_HERO].contact & EC_GROUND)) ENT[E_HERO].vy += 14; }
+      else { ENT[E_HERO].box = 15 << 8 | 5; h_auto = 1; }
+      ENT[E_HERO].flags = LEGS & ~EF_STEP | EF_SENSE;
+      x = pxi(ENT[E_HERO].x); VID_CAMX = x - 44 + (shake & 1) * 2;
+      while (((r_col << 3) - x & 2047) < 220) lay();
+      far += ENT[E_HERO].vx >> 3; if (far > 31) { far -= 32; g_score++; if (!(g_score & 7)) { figure(30, T("% m", "% 米"), g_score); figure(50, "◉ %", g_coins); } }
+      for (e = E_PROP; e < 64; e++) if (ENT[e].flags) {
+        if ((x - 60 - pxi(ENT[e].x) & 2047) < 400) ENT[e].flags = 0;
+        else if (HIT[E_HERO * 4 + (e >> 4)] >>> (e & 15) & 1) touch(e);
+      }
+      if (ENT[E_HERO].y > px(112)) r_dead = 1;
+    }
+    if (r_dead) { act_body(A_CLAWD_BALL, 0); ENT[E_HERO].vy = -110; ENT[E_HERO].vx = -20; feel(EYE_DIZZY, EM_SKULL); ouch(); wait(36); }
+    g_coins += g_score / 25;
+  } while (over(0, T("He ran % metres", "跑了 % 米")));
+  leave();
+}

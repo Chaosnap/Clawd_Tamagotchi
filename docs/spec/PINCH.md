@@ -104,6 +104,8 @@ A string literal is the address of packed text among the constants: two bytes pe
 
 Byte codes: 0x20..0x7E ASCII; 0x0A line break; 0x10..0x1F switch to text style 0..15 (written `\s0` .. `\sF`); 0x80..0xFF narrow symbol with that glyph code;
 0x01..0x07 followed by one more byte: wide glyph with code `(first << 8) | second`.
+If a program uses the built-in function `pairs()`, all text is packed: the most frequent pairs of bytes are replaced by one byte from `PAIR0` (0x90) on, and `ldc(pairs() + b)` is what byte b stands for
+(first byte in the low half). The first of the two is always a plain byte, the second may be a code again. `game/lib/text.pin: flow()` shows how to read it; it saves a fifth of the Chinese and a third of the English text.
 The compiler assigns glyph codes to all non-ASCII characters it meets and writes their Unicode values to `mem/cptable.mem[code-128]`. East Asian wide characters get codes ≥ 256.
 
 ## How code is generated

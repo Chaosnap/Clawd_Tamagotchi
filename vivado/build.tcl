@@ -6,7 +6,7 @@
 # Options (key=value):
 #   clk=80          system clock in MHz, a multiple of 10 from 60 to 120
 #   n_part=512      particles         n_life=384      creatures
-#   code_k=18       gfx_k=14          world_k=12      (memories in units of 1024 words)
+#   code_k=20       gfx_k=14          world_k=12      (memories in units of 1024 words)
 #   baud=6          power-up baud rate index of uart_phy (6 = 2 Mbaud)
 #   part=...        default xc7a35ticsg324-1L (the part of the Arty A7-35T)
 #   synth_only=1    stop after synthesis      tag=name  output folder name
@@ -17,7 +17,7 @@
 
 set root [file normalize [file join [file dirname [file normalize [info script]]] ..]]
 array set opt {
-  clk 80 n_part 512 n_life 384 code_k 18 gfx_k 14 world_k 12 baud 6
+  clk 80 n_part 512 n_life 384 code_k 20 gfx_k 14 world_k 12 baud 6
   part xc7a35ticsg324-1L synth_only 0 tag {} threads 8
 }
 foreach a $argv {

@@ -135,7 +135,7 @@ ports so that an instruction can pop two and refill TOS), return stack (16 x 15)
 * Instruction encoding and exact results: `tools/isa.py`. The Python functions there (`hash16`,
   `noise8`, `SIN_TABLE`) are the reference; RTL must match bit for bit.
 * Code: `rom_banked` "code", 18 bits wide, `CODE_K` x 1024 words, two read ports
-  (instruction fetch, `LDC`). Instructions lie in the first 16K words, constants anywhere below 0x7000.
+  (instruction fetch, `LDC`). Conditional jumps stay in the same 16K words (they keep bit 14 of the pc), so the compiler never lays a function across that border.
   `LDC` from 0x7000..0x7FFF reads data RAM word a - 0x7000 instead, so the compiler puts tables and strings wherever there is room.
 * Data space: addresses below 0x1000 are the data RAM inside the core (4096 x 16, initialised from
   `data.mem`). All others go out on `bus`; `bus_rdata` is valid **4 cycles** after the cycle in which
@@ -522,7 +522,7 @@ SPI flash engine for save games. It can only touch the save region, the last 512
 
 ## 18. `uart_phy`
 
-8N1 receiver and transmitter with a fractional baud generator (phase accumulator), a 2048-byte TX FIFO and automatic rate detection. Received bytes are handed over as they come; `term_input` keeps up with 3 Mbaud.
+8N1 receiver and transmitter with a fractional baud generator (phase accumulator), a 1024-byte TX FIFO and automatic rate detection. Received bytes are handed over as they come; `term_input` keeps up with 3 Mbaud.
 
 * Rates: 115200, 230400, 460800, 921600, 1 M, 1.5 M, 2 M, 3 M. Power-up rate: `BAUD_DEF` (2 M).
 * Detection: the receiver becomes *unlocked* after a framing error, a low pulse shorter than 0.7 bit times, three pulses in a row that are 0.7 to 1.7 bits but not one bit long (±12 %), or four characters in a row that are 0 or have bit 7 set and contain no pulse of one bit
@@ -535,7 +535,7 @@ SPI flash engine for save games. It can only touch the save region, the last 512
 
 | Memory | Size | RAMB36 |
 |---|---|---|
-| Code + constants | 18K x 18 | 9 |
+| Code + constants | 20K x 18 | 10 |
 | Data RAM | 4K x 16 | 2 |
 | Thread-local words | 2K x 16 | 1 |
 | World tiles | 12K x 16 | 6 |
@@ -548,11 +548,11 @@ SPI flash engine for save games. It can only touch the save region, the last 512
 | Vegetation | 1K x 16 | 0.5 |
 | Entities | 1K x 16 | 0.5 |
 | Text cells | 2K x 16 | 1 |
-| Code points | 1K x 16 | 0.5 |
 | Flow fields, two buffers | 4K x 9 | 1 |
-| TX FIFO | 2K x 8 | 0.5 |
 | Hills, other small tables | | 0.5 |
 | **Total** | | **48.5** |
+
+The code point table (1K x 16) and the transmit FIFO (1K x 8) are LUT RAM, about 450 LUTs together.
 
 Everything else must fit LUT RAM. A module that needs more block RAM than listed here must say so in its report.
 

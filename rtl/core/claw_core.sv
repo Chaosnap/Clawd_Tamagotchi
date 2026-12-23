@@ -17,7 +17,7 @@ module claw_core
   import clawd_pkg::*;
   import isa_pkg::*;
 #(
-  parameter int CODE_K = 18           // code memory in units of 1024 words
+  parameter int CODE_K = 20           // code memory in units of 1024 words
 ) (
   input  logic        clk,
   input  logic        rst,
@@ -400,7 +400,7 @@ module claw_core
       2'b10:
         if (d.ir[15]) begin                                        // JZ, JNZ
           pops = 2'd1;
-          if ((d.a == 16'd0) ^ d.ir[14]) wn.pc = {1'b0, d.ir[13:0]};
+          if ((d.a == 16'd0) ^ d.ir[14]) wn.pc = {d.pc[14], d.ir[13:0]};     // within the same 16K words
         end else begin
           ts    = T_A;
           wn.pc = d.ir[14:0];

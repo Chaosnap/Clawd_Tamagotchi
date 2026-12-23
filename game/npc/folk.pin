@@ -1,0 +1,184 @@
+// The neighbours. Every one of them is a hardware thread of its own that loops through its day; nobody waits for anybody.
+// Threads TH_NPC + i, pictures E_NPC + i.
+include "world/gaia.pin";
+
+record npc[11] { map, busy };                                 // where; somebody talks to them
+inline n_x(i) = pxi(ENT[E_NPC + i].x);
+var bubble;                                                   // ticks that the sign over a neighbour stays (one for all of them)
+
+func place(i, a, m, x, y) { npc[i].map = m; sprite(E_NPC + i, a, x, y, LAYER_MAIN << 9 | m); }
+func gone(i, n) { npc[i].map = 99; ENT[E_NPC + i].flags = 0; wait(n); }
+func sign(i, em) {
+  if (npc[i].map != view || bubble) return;
+  bubble = 45;
+  sprite(E_BUBBLE, A_EMOTE, n_x(i) + 4, pxi(ENT[E_NPC + i].y) - lo(ENT[E_NPC + i].shape) - 1, LAYER_FRONT << 9 | view);
+  picture(E_BUBBLE, G_EMOTE + em * R_EMOTE, PAL_EMOTE[em]);
+}
+func pause(i, n) {                                            // stays for n ticks and breathes; a talk stops the clock
+  var e = E_NPC + i;
+  ENT[e].vx = 0; ENT[e].vy = 0;
+  while (n > 0) {
+    ENT[e].pose = ENT[e].pose & 0xF800 | (SYS_TICK + i * 7 >> 4 & 1) << 8;
+    if (npc[i].busy) flip(e, p_x < n_x(i)); else n -= 4;
+    wait(4);
+  }
+}
+func go(i, x, v) {                                            // along the ground
+  var e = E_NPC + i, d;
+  ENT[e].flags |= EF_PHYS | EF_AUTOFACE;
+  while (1) {
+    d = x - n_x(i);
+    if (abs(d) < 2) break;
+    ENT[e].vx = npc[i].busy ? 0 : d < 0 ? -v : v;
+    wait(1);
+  }
+  ENT[e].vx = 0;
+}
+func fly(i, x, y, v) {                                        // through the air, slower towards the end
+  var e = E_NPC + i, dx, dy;
+  ENT[e].flags |= EF_PHYS | EF_AUTOFACE;
+  do {
+    dx = x - n_x(i); dy = y - pxi(ENT[e].y);
+    ENT[e].vx = clamp(dx * 3, -v, v); ENT[e].vy = clamp(dy * 3, -v, v);
+    wait(1);
+  } while (abs(dx) + abs(dy) > 4);
+  ENT[e].vx = 0; ENT[e].vy = 0;
+}
+func hop(i, vx, vy) {                                         // one jump, until the feet touch the ground
+  var e = E_NPC + i;
+  ENT[e].box = 5 << 8 | 4;
+  ENT[e].flags |= EF_PHYS | EF_GRAV | EF_TILE | EF_AUTOFACE;
+  ENT[e].vx = vx; ENT[e].vy = vy;
+  wait(3);
+  while (!(ENT[e].contact & EC_GROUND) && ENT[e].flags) wait(1);
+  ENT[e].vx = 0;
+  ENT[e].flags &= ~(EF_GRAV | EF_TILE);
+}
+inline side(i, a, b) = h_map == npc[i].map ? p_x < n_x(i) ? a : b : rndn(2) ? a : b;
+func watered(k) { plot[k] |= 32; if (view == M_GARDEN) burst(P_NPC, FX_WATER, 160 + k * 16, 70, 10); }
+
+// ---------------------------------------------------------------- their minds
+func moss(i) {                                                // half a day from one end of the garden to the other
+  var k;
+  if (npc[i].map != M_GARDEN) place(i, A_MOSS, M_GARDEN, rr(100, 420), 80);
+  k = between(22, 6);
+  frame(E_NPC + i, k);
+  if (k) { sign(i, EM_Z); pause(i, 300); return; }
+  go(i, clamp(n_x(i) + rr(-60, 60), 96, 424), rain ? 3 : 2);
+  k = (n_x(i) - 152) / 16;
+  if (k < PLOTS) if (plot[k] & 7 && !(plot[k] & 32)) { watered(k); sign(i, EM_HEART); }                  // she waters what she passes
+  pause(i, rr(60, 300));
+}
+func pagu(i) {                                                // open from eight to eight, with a nap at one
+  var nap = !between(8, 20) || hour() == 13;
+  if (npc[i].map != M_SHOP) place(i, A_PAGU, M_SHOP, S_SHOP_KEEPER_X, S_SHOP_KEEPER_Y);
+  frame(E_NPC + i, nap);
+  if (nap) sign(i, EM_Z); else if (!npc[i].busy) flip(E_NPC + i, side(i, 1, 0));
+  pause(i, 120);
+}
+persist var mail;                                             // 1: there is a letter in the box
+func pip(i) {                                                 // the post in the morning, afterwards wherever something is going on
+  var m = view, x, n;
+  if (night) { gone(i, 200); return; }
+  if (!mail && between(7, 12) && !today(DAY_LETTER)) m = M_GARDEN;
+  if (!(0x2E0 >>> m & 1)) { gone(i, 120); return; }           // garden, forest, river, beach
+  x = !mail && m == M_GARDEN && !today(DAY_LETTER) ? S_GARDEN_MAILBOX_X : clamp(p_x + rr(-50, 50), 20, m == M_RIVER ? 150 : 400);
+  place(i, A_PIP_FLY, m, x + 110, -10);
+  if (x == S_GARDEN_MAILBOX_X) { fly(i, x, 60, 44); mail = 1; anim(E_NPC + i, A_PIP); pause(i, 50); sign(i, EM_ALERT); anim(E_NPC + i, A_PIP_FLY); x -= 20; }
+  fly(i, x, 80, 40);
+  anim(E_NPC + i, A_PIP);
+  for (n = rr(4, 12); n > 0; n--) {
+    pause(i, rr(10, 60));
+    if (abs(p_x - n_x(i)) < 16 && abs(ENT[E_HERO].vx) > 40) { sign(i, EM_ALERT); break; }      // somebody comes running
+    hop(i, side(i, -14, 14), -36);
+  }
+  anim(E_NPC + i, A_PIP_FLY);
+  fly(i, n_x(i) + 100, -14, 60);
+  gone(i, rr(200, 700));
+}
+func otto(i) {                                                // fishes, and lies on his back at noon
+  if (night) { gone(i, 200); return; }
+  if (between(11, 14)) {
+    if (ENT[E_NPC + i].y < px(85) || npc[i].map != M_RIVER) place(i, A_OTTO_FLOAT, M_RIVER, 250, 93);
+    go(i, rr(200, 292), 7); pause(i, 90);
+    if (!rndn(4)) sign(i, EM_NOTE);
+  } else {
+    if (ENT[E_NPC + i].y > px(85) || npc[i].map != M_RIVER) place(i, A_OTTO, M_RIVER, 122, 80);
+    if (!npc[i].busy) flip(E_NPC + i, side(i, 1, 0));
+    pause(i, 160);
+    if (view == M_RIVER && !rndn(3)) { burst(P_NPC, FX_WATER, 176, 88, 10); sign(i, rndn(2) ? EM_STAR : EM_DOTS); }
+  }
+}
+func hoot(i) {                                                // sleeps by day, makes his round at night
+  if (npc[i].map != M_FOREST) place(i, A_HOOT, M_FOREST, S_FOREST_PERCH_X, S_FOREST_PERCH_Y);
+  if (!night) { frame(E_NPC + i, 1); sign(i, EM_Z); pause(i, 300); return; }
+  frame(E_NPC + i, 1); wait(5); frame(E_NPC + i, 0);
+  pause(i, rr(60, 200));
+  if (!rndn(4) && !npc[i].busy) {
+    anim(E_NPC + i, A_HOOT_FLY);
+    fly(i, S_FOREST_PERCH_X - 130, 24, 40); fly(i, S_FOREST_PERCH_X + 110, 18, 40); fly(i, S_FOREST_PERCH_X, S_FOREST_PERCH_Y, 36);
+    anim(E_NPC + i, A_HOOT);
+  }
+}
+func bolt(i) {                                                // cleans the studio and the lab; the watering bot is a second job
+  var k, m = npc[i].map;
+  if (gadgets & 1 << G_BOT && between(7, 9)) {
+    place(i, A_BOLT, M_GARDEN, 140, 80);
+    for (k = 0; k < PLOTS; k++) { go(i, 152 + k * 16, 26); if (plot[k] & 7 && !(plot[k] & 32)) { watered(k); pause(i, 16); } }
+    go(i, 100, 26); gone(i, 900); return;
+  }
+  if (m != M_STUDIO && m != M_LAB) { m = M_STUDIO; place(i, A_BOLT, m, 100, 80); }
+  if (!rndn(5)) { go(i, m == M_LAB ? 152 : 8, 20); m = M_STUDIO + M_LAB - m; place(i, A_BOLT, m, m == M_LAB ? 148 : 12, 80); }
+  go(i, rr(20, 140), 20);
+  if (!rndn(5)) { for (k = 0; k < 9; k++) { ENT[E_NPC + i].x += k & 1 ? 64 : -64; wait(5); } sign(i, EM_SWEAT); }                    // stuck
+  pause(i, rr(30, 160));
+}
+func fern(i) {                                                // sings when it rains and leaves when somebody runs
+  var n, x = n_x(i);
+  if (season() == WINTER) { gone(i, 300); return; }
+  if (npc[i].map != M_GARDEN) { x = 340; place(i, A_FERN, M_GARDEN, x, 80); }
+  if (h_map == M_GARDEN && abs(p_x - x) < 20 && abs(ENT[E_HERO].vx) > 40 && !npc[i].busy) {
+    anim(E_NPC + i, A_FERN_JUMP); hop(i, x < 376 ? 58 : -58, -112); anim(E_NPC + i, A_FERN); return;
+  }
+  if (rain || !rndn(12)) { sign(i, EM_NOTE); for (n = 0; n < 10; n++) { frame(E_NPC + i, n & 1); wait(7); } frame(E_NPC + i, 0); }
+  pause(i, 24);
+}
+func kernel(i) {                                              // warm places: the server, the keyboard
+  var e = E_NPC + i;
+  if (npc[i].map != M_STUDIO) place(i, A_KERNEL_SLEEP, M_STUDIO, S_STUDIO_CUSHION_X, S_STUDIO_CUSHION_Y);
+  sign(i, EM_Z); pause(i, 240);
+  if (rndn(h_act == ACT_CODE ? 2 : 6)) return;
+  anim(e, A_KERNEL_SIT); pause(i, 40); hop(i, 26, -30);
+  anim(e, A_KERNEL_WALK); go(i, h_act == ACT_CODE ? S_STUDIO_DESK_X + 26 : rr(50, 110), 16);
+  anim(e, A_KERNEL_SIT);
+  if (h_act == ACT_CODE && view == M_STUDIO) { h_emote = EM_ASK + 1; h_et = 45; puts(TX_EXTRA + SW_ * 3 + 1, "> jjjjjjjjkkk;;;;'", ST_CODE); }
+  pause(i, rr(150, 500));
+  anim(e, A_KERNEL_WALK); go(i, S_STUDIO_CUSHION_X + 14, 16);
+  anim(e, A_KERNEL_SIT); fly(i, S_STUDIO_CUSHION_X, S_STUDIO_CUSHION_Y, 70);
+  anim(e, A_KERNEL_SLEEP);
+}
+func lumi(i) {                                                // goes to the lamp, whichever it is
+  var k = 1, a = SYS_TICK * 3, x, y, e = E_NPC + i;
+  if (h_act == ACT_NONE && LIGHT[0].ctl & 0x8000) k = 0;
+  if (!night || !(LIGHT[k].ctl & 0x8000)) { gone(i, 60); return; }
+  x = LIGHT[k].x + (cos8(a) >> 3); y = LIGHT[k].y + 10 + (sin8(a * 3) >> 4);
+  if (npc[i].map != view) { place(i, A_LUMI, view, x + 70, 6); ENT[e].flags |= EF_PHYS | EF_AUTOFACE; }
+  if (npc[i].busy) { x = p_x + 20; y = 62; }
+  ENT[e].vx += clamp((x - n_x(i)) * 2 - ENT[e].vx, -6, 6); ENT[e].vy += clamp((y - pxi(ENT[e].y)) * 2 - ENT[e].vy, -6, 6);
+  wait(1);
+}
+func null_ghost(i) {                                          // an hour at midnight, now and then, through every wall
+  var x;
+  if (hour() || day % 3 || view > M_BEACH || view == M_MINE) { gone(i, 90); return; }
+  place(i, A_NULL, view, VID_CAMX + 176, 80); ENT[E_NPC + i].flags |= EF_GHOST; done(ST_NULL);
+  while (n_x(i) > VID_CAMX - 16 && npc[i].map == view) {
+    x = n_x(i) - 26; burst(P_NPC, FX_GLOW, x + 20, 79, 6); EMIT[P_NPC].size = 0x0104;
+    go(i, x, 14); pause(i, 20);
+  }
+  gone(i, 300);
+}
+func oracle(i) { if (npc[i].map != M_DIE) place(i, A_ORACLE, M_DIE, S_DIE_ORACLE_X, S_DIE_ORACLE_Y); frame(E_NPC + i, SYS_TICK >> 5 & 1); pause(i, 16); }
+
+table MINDS = { moss, pagu, pip, otto, hoot, bolt, fern, kernel, lumi, null_ghost, oracle };
+func folk(i) { while (1) call(MINDS[i], i); }
+func wake_folk() { var i; for (i = 0; i < NPCS; i++) { npc[i].map = 99; npc[i].busy = 0; spawn(TH_NPC + i, folk, i); } }

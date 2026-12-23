@@ -1,0 +1,192 @@
+// Pagu's tree: clothes, trade, tea, magic; and the furniture that he sells, which can be put anywhere in the four rooms.
+include "npc/talk.pin";
+
+// ---------------------------------------------------------------- clothes
+persist var closet[3];                                        // bits: outfits that he owns
+inline W2(a, b) = b + 1 << 8 | a + 1;                         // two animations + 1 in a word; -1 for none
+inline DYE(skin, price) = price << 4 | skin;                  // price 0: not for sale
+table OUTFITS = {                                             // hat and suit, back and face, colour and price, name
+  0, 0, 0, T("just me", "本色出演"),
+  W2(A_HAT_CHEF, A_SUIT_APRON), 0, DYE(0, 60), T("cook", "大厨"),
+  W2(A_HAT_STRAW, -1), 0, DYE(0, 30), T("farmer", "农夫"),
+  W2(A_HAT_WIZARD, A_SUIT_WIZARD), 0, DYE(0, 180), T("wizard", "魔法师"),
+  W2(A_HAT_HARD, -1), 0, 0, T("builder", "工程师"),
+  W2(A_HAT_FEDORA, -1), W2(-1, A_GLASSES), DYE(0, 80), T("detective", "侦探"),
+  W2(A_HAT_SPACE, A_SUIT_SPACE), W2(A_BACK_JETS, -1), DYE(0, 420), T("astronaut", "宇航员"),
+  W2(A_HAT_DIVER, -1), 0, 0, T("diver", "潜水员"),
+  W2(A_HAT_PIRATE, -1), 0, 0, T("pirate", "海盗"),
+  W2(A_HAT_PHONES, -1), W2(-1, A_SHADES), DYE(0, 90), T("DJ", "电音小克"),
+  W2(A_HAT_NINJA, A_SUIT_SCARF), 0, DYE(0, 130), T("ninja", "忍者"),
+  W2(A_HAT_BERET, A_SUIT_SCARF), 0, DYE(0, 70), T("painter", "画家"),
+  W2(A_HAT_SANTA, A_SUIT_BEARD), 0, DYE(0, 100), T("Santa Claws", "圣诞老蟹"),
+  W2(A_HAT_KNIT, A_SUIT_SCARF), 0, DYE(0, 60), T("winter", "冬装"),
+  W2(A_HAT_CROWN, -1), W2(A_BACK_CAPE, -1), DYE(0, 2000), T("king", "国王"),
+  W2(A_HAT_PARTY, -1), 0, 0, T("birthday", "寿星"),
+  W2(A_HAT_GRAD, -1), W2(-1, A_GLASSES), 0, T("scholar", "学者"),
+  W2(A_HAT_VIKING, A_SUIT_CHAIN), 0, DYE(0, 160), T("viking", "维京人"),
+  W2(A_HAT_COWBOY, -1), 0, DYE(0, 90), T("cowboy", "牛仔"),
+  W2(A_HAT_FLOWER, -1), 0, 0, T("flowers", "花环"),
+  W2(A_EARS_FROG, -1), 0, SK_FROG, T("frog", "青蛙装"),
+  W2(A_EARS_CAT, -1), W2(A_BACK_TAIL, -1), SK_CAT, T("cat", "猫咪装"),
+  W2(A_EARS_BUNNY, -1), 0, DYE(SK_BUNNY, 110), T("bunny", "兔子装"),
+  W2(A_EARS_BEAR, -1), 0, DYE(SK_BEAR, 110), T("bear", "小熊装"),
+  W2(A_EARS_BEE, A_SUIT_BEE), W2(A_BACK_BEE, -1), DYE(0, 140), T("bee", "蜜蜂装"),
+  W2(A_EARS_DINO, -1), 0, DYE(SK_FROG, 130), T("dinosaur", "恐龙装"),
+  W2(A_HAT_HALO, -1), W2(A_BACK_WINGS, -1), 0, T("angel", "天使"),
+  W2(A_HAT_HORNS, -1), W2(A_BACK_CAPE, -1), DYE(SK_VIOLET, 120), T("imp", "小恶魔"),
+  W2(A_HAT_BOX, -1), 0, DYE(0, 5), T("a box", "纸箱"),
+  W2(A_HAT_SPROUT, A_SUIT_PUMPKIN), 0, DYE(0, 100), T("pumpkin", "南瓜装"),
+  W2(-1, A_SUIT_SHEET), 0, 0, T("ghost", "幽灵"),
+  W2(-1, A_SUIT_CAPE), W2(A_BACK_CAPE, -1), DYE(0, 150), T("hero", "超级英雄"),
+  W2(-1, A_SUIT_TIE), W2(-1, A_GLASSES), DYE(0, 70), T("office", "上班族"),
+  W2(A_HAT_MAIL, -1), W2(A_BACK_MAIL, -1), 0, T("postman", "邮递员"),
+  W2(A_HAT_UFO, -1), 0, DYE(SK_BLUE, 240), T("abducted", "被外星人绑架"),
+  0, 0, DYE(SK_GOLD, 1500), T("shiny", "闪光小克"),
+  W2(-1, A_SUIT_HOLO), 0, SK_BIT, T("hologram", "全息投影"),
+};
+const FITS = 37;
+enum { FIT_DIVER = 7, FIT_PARTY = 15 };
+table PRESENTS = { 19, 8, 33, 7, 16, 4, 20, 21, 26, 30, 36 };                                      // what the neighbours give to a friend
+inline fit(k, w) = ldc(OUTFITS + k * 4 + w);
+func has(k) { return !k || closet[k >> 4] >>> (k & 15) & 1; }
+func own(k) {
+  if (has(k)) return;
+  lock { closet[k >> 4] |= 1 << (k & 15); }
+  note(T("New clothes:", "新衣服："), 0); note(fit(k, 3), 0);
+  wear(k); burst(P_STORY, FX_CONFETTI, p_x, head_y - 4, 30); feel(EYE_STAR, EM_SPARK);
+}
+func wear(k) { var a = fit(k, 0), b = fit(k, 1); w_hat = lo(a); w_suit = hi(a); w_back = lo(b); w_face = hi(b); skin = fit(k, 2) & 15; }
+func fit_line(k) {                                            // he tries on whatever the cursor points at
+  var p = fit(k, 2) >>> 4;
+  if (l_st == ST_SEL) wear(k);
+  puts(l_c + 3, fit(k, 3), has(k) ? l_st : l_soft);
+  if (has(k)) puts(l_c + 26, "✻", l_st); else if (p) fmt(l_c + 26, "◉ %", coins < p ? l_soft : l_st, p); else puts(l_c + 26, "?", l_soft);
+  return -1;
+}
+var worn_k;
+func act_clothes() {
+  var k, a = w_hat | w_suit << 8, b = w_back | w_face << 8, c = skin;
+  if (!manual) {                                              // something else for a change
+    do { k = rndn(FITS); } while (!has(k));
+    h_eyes = -1; emit(P_HAND, FX_MAGIC, p_x, p_y - 8, 60, 0); wait(24); wear(k); calm(P_HAND); feel(EYE_HAPPY, EM_SPARK); clip(CL_DANCE, 2); cheer(60); return;
+  }
+  h_big = 1; k = pick(T("What shall I be today?", "今天当谁呢？"), FITS, fit_line, worn_k); ui_drop(); h_big = 0;
+  if (k >= 0 && !has(k)) { if (fit(k, 2) >>> 4 && pay(fit(k, 2) >>> 4)) own(k); else { muse(fit(k, 2) >>> 4 ? T("Too dear for a small crab.", "对小螃蟹来说太贵了。") : T("One cannot buy that. A friend might have one.", "这个买不到，也许哪位朋友有。")); k = -1; } }
+  if (k < 0) { w_hat = lo(a); w_suit = hi(a); w_back = lo(b); w_face = hi(b); skin = c; return; }
+  worn_k = k; burst(P_HAND, FX_MAGIC, p_x, p_y - 8, 30); feel(EYE_HAPPY, EM_SPARK); clip(CL_DANCE, 1); cheer(60);
+}
+
+// ---------------------------------------------------------------- furniture: width | height << 4 in tiles, price, name; the pictures are A_F_PLANT and those behind it
+table FURN = {
+  0x22, 40, T("pot plant", "盆栽"), 0x22, 35, T("poster", "海报"), 0x13, 50, T("rug", "地毯"), 0x21, 70, T("floor lamp", "落地灯"),
+  0x22, 160, T("aquarium", "鱼缸"), 0x22, 120, T("record player", "唱片机"), 0x13, 60, T("fairy lights", "彩灯串"), 0x22, 90, T("bean bag", "懒人沙发"),
+};
+enum { F_PLANT, F_POSTER, F_RUG, F_LAMP, F_TANK, F_RECORD, F_LIGHTS, F_BEAN };
+const HOMES = 16;
+persist var attic, home[HOMES];                               // pieces in store, two bits per kind; pieces in the rooms: kind + 1 << 10 | map * 240 + tile
+var f_i, f_k, f_s, f_x, f_y;                                  // the piece that next_piece() has found: index, kind, size, tile
+func next_piece() {                                           // the next piece that stands in this room; begin with f_i = -1; returns 0 after the last one
+  while (f_i < HOMES - 1) {
+    f_i++; f_s = home[f_i]; f_k = (f_s >> 10) - 1; f_x = (f_s & 1023) - h_map * 240;
+    if (f_s && geu(239, f_x)) { f_y = f_x / 20; f_x = f_x % 20; f_s = FURN[f_k * 3]; return 1; }
+  }
+  return 0;
+}
+func furnish() {                                              // stands the furniture up, whenever a map is shown
+  var n = E_LOW;
+  hide(E_LOW, 8);
+  lock { f_i = -1; while (next_piece() && n < E_LOW + 8) { sprite(n, A_F_PLANT + f_k, f_x * 8 + (f_s & 15) * 4, (f_y + (f_s >> 4)) * 8, LAYER_MAIN << 9 | h_map); n++; } }
+}
+func stored(k) { return attic >>> (k * 2) & 3; }
+func piece_line(k) { puts(l_c + 3, FURN[k * 3 + 2], stored(k) ? l_st : l_soft); fmt(l_c + 26, "x%", l_st, stored(k)); return -1; }
+func piece_at(x, y) {                                         // piece that covers this tile of the room, -1 none
+  var k = -1;
+  lock { f_i = -1; while (next_piece()) if (x >= f_x && x < f_x + (f_s & 15) && y >= f_y && y < f_y + (f_s >> 4)) k = f_i; }
+  return k;
+}
+func decorate() {                                             // from the menu: choose a piece, move it with the arrows, A puts it down, or picks up what is there
+  var k, i, x = clamp(p_x / 8, 0, 17), y = 8, s, pad;
+  if (h_map > M_LAB) { note(T("Only in my own rooms.", "只能在自己家里摆。"), 0); return; }
+  k = pick(T("Furniture (A: choose or pick up)", "家具（空格：摆放或收起）"), 8, piece_line, 0);
+  hide(E_UI, 16); shut(W_BOX); shut(W_PAGE);
+  if (k < 0) { ui_drop(); return; }
+  s = FURN[k * 3];
+  while (1) {
+    box(E_UI, x * 8, y * 8, (s & 15) * 8, (s >> 4) * 8, SYS_TICK & 8 ? C_GLOW_Y : C_CRAB_L); ENT[E_UI].flags |= EF_GHOST;
+    wait(1); pad = INP_PADP;
+    x = clamp(x + (pad >> 1 & 1) - (pad & 1), 0, 20 - (s & 15)); y = clamp(y + (pad >> 3 & 1) - (pad >> 2 & 1), 2, 11);
+    if (pad & (PB_B | PB_MENU)) break;
+    if (pad & PB_A) {
+      i = piece_at(x, y);
+      if (i >= 0) { lock { attic += 1 << ((home[i] >> 10) - 1) * 2; home[i] = 0; } furnish(); }
+      else if (stored(k)) {
+        for (i = 0; i < HOMES && home[i]; i++) {}
+        if (i < HOMES && !ENT[E_LOW + 7].flags) { lock { attic -= 1 << k * 2; home[i] = k + 1 << 10 | h_map * 240 + y * 20 + x; } furnish(); burst(P_UI, FX_DUST, x * 8 + 8, y * 8 + 14, 10); cheer(40); }
+      } else break;
+    }
+  }
+  ui_drop();
+}
+func act_furn() {                                             // he uses a piece that he stands next to
+  var k = (home[furn_i] >> 10) - 1;
+  switch (k) {
+    case F_PLANT: { emit(P_HAND, FX_WATER, p_x + (h_left ? -20 : 20), 66, 110, 0); clip(CL_WATER, 1); }
+    case F_POSTER: { h_eyes = -1; wait(50); feel(EYE_STAR, EM_STAR); }
+    case F_LAMP, F_LIGHTS: act_lamp();
+    case F_TANK: { h_gx = 1; feel(EYE_WIDE, EM_DOTS); burst(P_HAND, FX_BUBBLE, p_x + 8, 60, 6); wait(80); }
+    case F_RECORD: { music = 1; h_emote = EM_NOTE + 1; h_et = 45; clip(CL_DANCE, 8); }
+    default: { act_body(A_CLAWD_SIT, 0); arms(ARM_LOW, ARM_LOW); h_eyes = EYE_NAP; h_emote = EM_Z + 1; h_et = 45; wait(120); tire(-60); }
+  }
+  cheer(60);
+}
+var furn_i;
+
+// ---------------------------------------------------------------- trade
+table STOCK = { IT_SEED_C, IT_SEED_W, IT_SEED_P, IT_SEED_B, IT_EGG, IT_WHEAT, IT_COFFEE, IT_COPPER };       // always; then two things of the day, then furniture
+func value(it) { return max(1, PRICE[it] * (hash(day, it) % 5 + 6) / 8); }                                  // prices move a little every day
+func offer(k) { return k < 8 ? STOCK[k] : k == 8 ? 8 + hash(day, 8) % 7 : k == 9 ? 19 + hash(day, 9) % 8 : k + 54; }
+func cost(it) { return it >= 64 ? FURN[it * 3 - 191] : value(it); }
+func shop_line(k) {
+  var it = offer(k), p = cost(it), st = coins < p ? l_soft : l_st;
+  puts(l_c + 8, it >= 64 ? FURN[it * 3 - 190] : ITEMS[it], st); fmt(l_c + 28, "◉ %", st, p);
+  if (it < 64) fmt(l_c + 38, "x%", l_soft, bag[it]);
+  return it >= 64 ? -1 : it;
+}
+func sell_line(k) { var it = l_map[k]; item_line(it); fmt(l_c + 34, "◉ %", l_st, value(it) * 3 >> 2); return it; }
+func act_shop() {
+  var k = 0, i, n, it;
+  if (npc[PAGU].busy || !between(8, 20) || hour() == 13) { muse(T("\"Back soon.\" There is snoring from the teapot.", "“马上回来。”茶壶里传来呼噜声。")); return; }
+  if (!manual) {                                              // on his own he sells what he has too much of, and buys seeds
+    for (i = 0; i < 24; i++) if (bag[i] > 5) { k = value(i) * 3 >> 2; if (use(i, 3)) earn(k * 3); wait(20); }
+    if (pay(value(IT_SEED_C) * 2)) get(IT_SEED_C, 2);
+    clip(CL_WAVE, 3); return;
+  }
+  while (1) {
+    k = pick(T("\"Welcome, cousin!\"", "“欢迎，表亲！”"), 3, trade_line, k);
+    if (k < 0 || k == 2) break;
+    i = 0;
+    while (1) {
+      if (k) { n = 0; for (it = 0; it < 38; it++) if (bag[it] && it != IT_FRAGMENT) { l_map[n] = it; n++; } if (!n) break; i = pick(T("Sell", "卖出"), n, sell_line, min(i, n - 1)); if (i < 0) break; it = l_map[i]; if (use(it, 1)) earn(value(it) * 3 >> 2); }
+      else {
+        i = pick(T("Buy", "买入"), 18, shop_line, i); if (i < 0) break;
+        it = offer(i);
+        if (it >= 64 && stored(it - 64) == 3 || !pay(cost(it))) note(T("That will not do.", "这可不行。"), 0);
+        else if (it < 64) get(it, 1); else { lock { attic += 1 << (it - 64) * 2; } note(T("Delivered to your room (TAB, furnish).", "已送到家（按 TAB 布置）。"), 0); }
+      }
+    }
+  }
+  ui_drop(); learn(-1, 1);
+}
+func trade_line(k) { puts(l_c + 8, k == 0 ? T("Buy", "买东西") : k == 1 ? T("Sell", "卖东西") : T("Bye!", "再见！"), l_st); return k == 0 ? IT_SEED_P : k == 1 ? IT_SHELL : -1; }
+table TALES = {
+  T("My teapot was a lighthouse for mice once. Before that it was tea.", "我的茶壶从前是老鼠的灯塔。再之前，就只是茶。"),
+  T("They say there is a door that opens for whoever carries a light made of four pieces.", "听说有一扇门，只为拿着四块碎片做成的灯的人打开。"),
+  T("The sea is a very large puddle with ambitions.", "大海就是一个很有抱负的大水坑。"),
+  T("On the last day of winter somebody leaves presents. I only sell them the paper.", "冬天的最后一天，有人会送礼物。我只负责卖包装纸。"),
+};
+func act_tea() {
+  if (!pay(3)) { muse(T("Tea is three coins.", "一杯茶三枚金币。")); return; }
+  emit(P_SCENE, FX_STEAM, S_SHOP_TEA_X, 58, 50, 0); act_body(A_CLAWD_SIT, 0);
+  clip(CL_DRINK, 3); calm(P_SCENE); feed(40); tire(-80); cheer(120); like(PAGU, 1);
+  if (manual) { say(PAGU, TALES[rndn(len(TALES))], 0); ui_drop(); } else { feel(EYE_HAPPY, EM_HEART); wait(40); }
+}

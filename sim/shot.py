@@ -8,6 +8,7 @@ import sys
 from PIL import Image, ImageDraw, ImageFont
 
 FONTS = ["/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", "/System/Library/Fonts/PingFang.ttc"]
+SYMBOLS = ["/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", "/System/Library/Fonts/Menlo.ttc"]
 
 
 def font(size):
@@ -24,6 +25,19 @@ def font(size):
     return ImageFont.load_default()
 
 
+def symbols(size):                                          # half as wide as the ideographs
+    for f in SYMBOLS:
+        if os.path.exists(f):
+            return ImageFont.truetype(f, round(size / 2 / .602))
+    return font(size)
+
+
+def has(f, ch, known={}):
+    if ch not in known:
+        known[ch] = bytes(f.getmask(ch)) != bytes(f.getmask("\U000FFFFE"))
+    return known[ch]
+
+
 def frames(path):
     d, i = open(path, "rb").read(), 0
     while i < len(d):
@@ -33,7 +47,7 @@ def frames(path):
         i += w * h * 12
 
 
-def draw(w, h, q, s, f):
+def draw(w, h, q, s, f, g):
     rgb = lambda v: (v >> 16 & 255, v >> 8 & 255, v & 255)
     base = Image.new("RGB", (w, h * 2))
     px = base.load()
@@ -51,14 +65,17 @@ def draw(w, h, q, s, f):
     im = base.resize((w * s, h * 2 * s), Image.NEAREST)
     dr = ImageDraw.Draw(im)
     for c, r, ch, fg, _ in text:
-        dr.text((c * s, r * 2 * s - s * 2 // 5), chr(ch), font=f, fill=fg)
+        t, wide = chr(ch), c + 1 < w and q[(r * w + c + 1) * 3] >> 24 == 2
+        o, like = (f, "国") if has(f, t) and (wide or f.getlength(t) < s * 1.3) else (g, "H")
+        top, bottom = o.getbbox(like)[1::2]
+        dr.text((c * s, r * 2 * s + (2 * s - bottom - top) // 2), t, font=o, fill=fg)
     return im
 
 
 def main(a):
     path, s = a[1], int(a[-1])
-    f = font(2 * s)
-    ims = [draw(*x, s, f) for x in frames(path + ".scr")]
+    f, g = font(2 * s), symbols(2 * s)
+    ims = [draw(*x, s, f, g) for x in frames(path + ".scr")]
     if a[0] == "gif":
         ims = [i.quantize(255, dither=Image.NONE) for i in ims]
         ims[0].save(path, save_all=True, append_images=ims[1:], duration=max(20, int(a[2]) * 1000 // 30), loop=0, optimize=False)

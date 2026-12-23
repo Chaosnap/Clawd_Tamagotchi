@@ -1,6 +1,7 @@
 """Sky, weather and events."""
 from pixart import Anim, Canvas, HOLD, LOOP
 from palette import *  # noqa: F401,F403
+from scenes import common
 from scenes.common import art
 
 
@@ -113,7 +114,12 @@ TREE = art(             # the holiday tree
     "........RRRRRRR.........",
     "........WRRRRRW.........")
 
+FURNITURE = {           # in the order of FURN (game/town/shop.pin); the colours come from sub-palettes that other sprites use already
+    "PLANT": {CREAM: SAND, BARK: WOOD}, "POSTER": {CRAB: GOLD, BUTTER: LEMON}, "RUG": {CREAM: PAPER}, "LAMP": {},
+    "TANK": {WAT0: BLUE, WAT1: AZURE, ICE: LILAC, BARK: COAL, STEEL: SLATE, SAND: PAPER, OCHRE: GOLD, LEMON: GOLD, GLOW_G: SAGE},
+    "RECORD": {DUSK: INK, SLATE: STEEL}, "LIGHTS": {}, "BEAN": {},
+}
 ANIMS = [
     Anim("SUN", _sun(), 1, HOLD), Anim("MOON", _moon(), 1, HOLD), Anim("CLOUD", CLOUDS, 1, HOLD), Anim("BOAT", BOAT, 1, HOLD), Anim("WHALE", WHALE, 1, HOLD), Anim("UFO", UFO, 1, HOLD),
     Anim("SNOWMAN", SNOWMAN, 1, HOLD), Anim("TREE", TREE, 1, HOLD),
-]
+] + [Anim("F_" + n, getattr(common, "F_" + n).recolor(FURNITURE[n]), 1, HOLD) for n in FURNITURE]

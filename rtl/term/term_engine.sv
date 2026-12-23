@@ -114,7 +114,7 @@ module term_engine
   assign cwide = cell_q[17:16] == CK_GLYPH && code[11:8] != 4'd0;
   assign cpt_a = 10'(code - 12'd128);
   assign sty_a = state == S_STYLE ? c[3:0] : cell_q[3:0];
-  ram_sdp #(.W(16), .D(1024), .INIT("cptable.mem")) u_cpt (.clk, .we(1'b0), .waddr(10'd0), .wdata(16'h0), .raddr(cpt_a), .rdata(cpt));
+  ram_sdp #(.W(16), .D(1024), .STYLE("distributed"), .INIT("cptable.mem")) u_cpt (.clk, .we(1'b0), .waddr(10'd0), .wdata(16'h0), .raddr(cpt_a), .rdata(cpt));
   assign fx  = f_ok && f == x;
   assign fy  = f_ok && f == y;
   assign bx  = b_ok && b == x;

@@ -62,18 +62,18 @@ table SPOTS = {
   AT(M_KITCHEN, S_KITCHEN_FRIDGE_X), ACT_FRIDGE, AT(M_KITCHEN, S_KITCHEN_SINK_X), ACT_WASH,     AT(M_KITCHEN, S_KITCHEN_STOVE_X), ACT_COOK,   AT(M_KITCHEN, S_KITCHEN_TABLE_X), ACT_EAT,
   AT(M_LAB, S_LAB_BENCH_X), ACT_CRAFT,           AT(M_LAB, S_LAB_SCOPE_X - 4), ACT_SCOPE,       AT(M_LAB, S_LAB_BOARD_X - 4), ACT_PUZZLE,     AT(M_LAB, S_LAB_TANK_X + 4), ACT_TANK,
   AT(M_LAB, S_LAB_ROUND_X), ACT_ROUND,
-  AT(M_SHOP, S_SHOP_SHELF_X), ACT_CLOTHES,       AT(M_SHOP, 72), ACT_TEA,                       AT(M_SHOP, S_SHOP_COUNTER_X + 4), ACT_SHOP,   AT(M_SHOP, S_SHOP_MAGIC_X), ACT_MAGIC,
+  AT(M_SHOP, S_SHOP_SHELF_X), ACT_CLOTHES,       AT(M_SHOP, 72), ACT_TEA,                       AT(M_SHOP, S_SHOP_COUNTER_X + 4), ACT_SHOP,   AT(M_SHOP, 145), ACT_MAGIC,
   AT(M_GARDEN, 72), ACT_DOOR,                    AT(M_GARDEN, S_GARDEN_MAILBOX_X), ACT_MAIL,    AT(M_GARDEN, S_GARDEN_BENCH_X), ACT_BENCH,    AT(M_GARDEN, S_GARDEN_PLOT0_X), ACT_PLOT,
   AT(M_GARDEN, S_GARDEN_POND_X), ACT_POND,       AT(M_GARDEN, S_GARDEN_HIVE_X), ACT_HIVE,       AT(M_GARDEN, S_GARDEN_SIGN_X - 6), ACT_SIGN,
   AT(M_FOREST, S_FOREST_SHOPDOOR_X), ACT_DOOR,   AT(M_FOREST, S_FOREST_MINE_X), ACT_MINE,       AT(M_FOREST, S_FOREST_STUMP_X), ACT_STUMP,    AT(M_FOREST, S_FOREST_SIGN_X), ACT_SIGN,
   AT(M_FOREST, 60), ACT_GATHER,                  AT(M_FOREST, S_FOREST_OWLTREE_X), ACT_OWL,
   AT(M_RIVER, S_RIVER_JETTY_X - 6), ACT_FISH,    AT(M_RIVER, 100), ACT_BOAT,
   AT(M_BEACH, S_BEACH_SHELLS_X + 8), ACT_SHELLS, AT(M_BEACH, S_BEACH_DRIFTWOOD_X), ACT_WOOD,    AT(M_BEACH, S_BEACH_PARASOL_X), ACT_PARASOL,  AT(M_BEACH, S_BEACH_POOL_X), ACT_POOL,
-  AT(M_BEACH, S_BEACH_LIGHTHOUSE_X), ACT_TOWER,
+  AT(M_BEACH, S_BEACH_LIGHTHOUSE_X), ACT_TOWER,  AT(M_DIE, S_DIE_SEAT_X), ACT_LAWS,
 };
 enum { ACT_NONE, ACT_SLEEP, ACT_READ, ACT_WINDOW, ACT_LAMP, ACT_TOY, ACT_RACK, ACT_CODE, ACT_COFFEE, ACT_ARCADE, ACT_FRIDGE, ACT_WASH, ACT_COOK, ACT_EAT, ACT_CRAFT, ACT_SCOPE,
        ACT_PUZZLE, ACT_TANK, ACT_ROUND, ACT_CLOTHES, ACT_TEA, ACT_SHOP, ACT_MAGIC, ACT_DOOR, ACT_MAIL, ACT_BENCH, ACT_PLOT, ACT_POND, ACT_HIVE, ACT_SIGN, ACT_MINE, ACT_STUMP,
-       ACT_GATHER, ACT_OWL, ACT_FISH, ACT_BOAT, ACT_SHELLS, ACT_WOOD, ACT_PARASOL, ACT_POOL, ACT_TOWER, ACT_TALK, ACT_WALK, ACTIONS };
+       ACT_GATHER, ACT_OWL, ACT_FISH, ACT_BOAT, ACT_SHELLS, ACT_WOOD, ACT_PARASOL, ACT_POOL, ACT_TOWER, ACT_LAWS, ACT_FURN, ACT_TALK, ACT_WALK, ACTIONS };
 // function, what the key hint says, what the status line says, how much he wants it: basic urge, for food, for rest, for fun
 inline WANT(base, f, r, m) = base << 12 | f << 8 | r << 4 | m;
 table ACTS = {
@@ -118,6 +118,8 @@ table ACTS = {
   act_parasol, T("lie in the shade", "晒太阳"), T("Marinating…", "晒太阳中…"), WANT(2, 0, 6, 6),
   act_pool, T("tide pool", "看潮池"), T("Observing…", "观察中…"), WANT(3, 0, 0, 5),
   act_tower, T("lighthouse", "灯塔"), T("Illuminating…", "照明中…"), WANT(3, 0, 0, 4),
+  act_laws, T("change the world", "改变世界"), T("Transcending…", "超越中…"), WANT(2, 0, 0, 2),
+  act_furn, T("use", "用一用"), T("Nesting…", "享受中…"), 0,
   0, T("talk", "聊天"), T("Chatting…", "聊天中…"), 0,
   0, 0, T("Crabwalking…", "横着走…"), 0,
 };
@@ -128,7 +130,11 @@ func do_act(a, x) {
   call(ACTS[a * 4]);
   tidy();
 }
-func tidy() { done_with(); hide(E_GUEST, 3); asleep = 0; warp = 0; music = 0; h_act = 0; }        // also after an interruption
+func tidy() {                                                 // also after an interruption
+  var i;
+  done_with(); hide(E_GUEST, 1); shut(W_EXTRA); ATTR[1].ctl = 0; asleep = 0; warp = 0; music = 0; h_act = 0;
+  for (i = 0; i < NPCS; i++) npc[i].busy = 0;
+}
 var music;                                                    // he plays: whoever hears it dances
 func act_door() { var i; for (i = OPEN_DOORS; i < len(DOORS); i += 2) if (DOORS[i] >>> 10 == h_map && abs(mx(DOORS[i]) - act_x) < 8) { through(i); return; } }
 
@@ -140,7 +146,8 @@ func find_near() {
   for (i = 0; i < len(SPOTS); i += 2) if (SPOTS[i] >>> 10 == h_map) { d = abs(mx(SPOTS[i]) - x); if (d < best) { best = d; near = SPOTS[i + 1]; near_x = mx(SPOTS[i]); } }
   if (h_map == M_GARDEN && x > 152 && x < 344) { near = ACT_PLOT; near_x = (x - 152 & ~15) + 160; best = 5; }
   if (h_map == M_FOREST) { i = thing_at(x); if (i >= 0) { near = ACT_GATHER; near_x = thing_x(i); best = 5; } else if (near == ACT_GATHER) near = 0; }
-  for (i = 0; i < NPCS; i++) if (npc[i].map == h_map && ENT[E_NPC + i].flags & EF_ACTIVE) { d = abs(pxi(ENT[E_NPC + i].x) - x) - 4; if (d < best) { best = d; near = 64 + i; near_x = pxi(ENT[E_NPC + i].x); } }
+  if (h_map < M_SHOP && !near) for (i = x - 12 >> 3; i < x + 12 >> 3 && !near; i++) for (d = 6; d < 11; d++) { best = piece_at(i, d); if (best >= 0) { furn_i = best; near = ACT_FURN; near_x = x; } best = 9; }
+  for (i = 0; i < NPCS; i++) if (npc[i].map == h_map && ENT[E_NPC + i].flags & EF_ACTIVE) { d = abs(pxi(ENT[E_NPC + i].x) - x) + (ENT[E_NPC + i].y < px(40) ? 7 : -4); if (d < best) { best = d; near = 64 + i; near_x = pxi(ENT[E_NPC + i].x); } }
 }
 func drive() {
   var pad = INP_PAD, hit = INP_PADP, to = 0, i, c = ENT[E_HERO].contact & EC_GROUND;
@@ -167,6 +174,7 @@ func drive() {
   }
   if (INP_PADR & (PB_A | PB_UP) && ENT[E_HERO].vy < -44) ENT[E_HERO].vy = -44;
   if (hit & PB_X) { stand(); trick(); relax(); }
+  if (hit & PB_MENU) { menu(); return; }
   for (i = 0; i < OPEN_DOORS; i += 2) if (DOORS[i] >>> 10 == h_map && (h_left ? to < 0 && p_x <= mx(DOORS[i]) && mx(DOORS[i]) < 80 : to > 0 && p_x >= mx(DOORS[i]) && mx(DOORS[i]) >= 80)) { ENT[E_MARK].flags = 0; through(i); return; }
   wait(1);
 }
@@ -214,7 +222,9 @@ func live() {
     break;
   }
 }
-func hero() { tidy(); while (1) { if (manual) drive(); else live(); } }
+var want_menu;                                                // the menu key was pressed while he was busy
+var living;                                                   // he does what he likes; the director ends that as soon as somebody plays
+func hero() { living = 0; tidy(); if (order) { order = 0; h_gy = 1; h_gx = -1; feel(EYE_WIDE, EM_ASK); wait(16); feel(EYE_HAPPY, EM_HEART); clip(CL_WAVE, 5); relax(); } if (manual && !did(ST_HELLO)) hello(); if (want_menu) { want_menu = 0; menu(); } while (1) { living = !manual; if (living) live(); else drive(); } }
 
 // ---------------------------------------------------------------- small things in between
 func muse(s) { if (manual) { say(CLAWD, s, 0); ui_drop(); } else note(s, 0); }                     // he says something to himself

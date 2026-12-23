@@ -127,14 +127,14 @@ func act_sign() {
 
 func new_day() {                                              // at midnight, from the clock thread
   lock { day_flags[0] = 0; day_flags[1] = 0; picked = 0; }
-  cups = 0; dawn = 1;
+  cups = 0; dawn = 1; new_wish(); if (autosave) save(NIGHTS);
 }
 var dawn;                                                     // the thread below has to look after the forest
 func gaia() {
   var i, h = 99, x, s, v;
   for (i = 0; i < 64; i++) poke(0x1900 + i, ldc(WILDLIFE + i));
   for (i = 0; i < 8; i++) HUETAB[i] = HUES[i];
-  for (i = 0; i < 1024; i++) VEG[i] = 90;
+  for (i = 640; i < 1024; i++) VEG[i] = 90;                   // garden, forest and river
   for (i = 0; i < 8; i++) { settle(i, HOWMANY[i]); wait(4); }
   for (i = 0; i < PLOTS; i++) draw_plot(i);
   dawn = 1;
@@ -146,9 +146,8 @@ func gaia() {
     }
     LCTL = night | (rain != 0) << 1 | 4;
     s = season();
-    for (i = 0; i < 24; i++) { x = rndn(1024); v = lo(VEG[x]); VEG[x] = clamp(v + (s == WINTER ? -1 : rain ? 6 : 3), 8, 200); }
+    for (i = 0; i < 9; i++) { x = 640 + rndn(384); v = lo(VEG[x]); VEG[x] = clamp(v + (s == WINTER ? -1 : rain ? 6 : 3), 8, 200); }
     ATTR[0].x = p_x; ATTR[0].y = p_y - 20; ATTR[0].sel = 60 | 0x4C << 8; ATTR[0].ctl = w_hat == A_HAT_FLOWER + 1 || music || h_act == ACT_PLOT ? h_map | 0x8000 : 0;        // flowers, music
-    ATTR[1].x = 0; ATTR[1].ctl = 0;
     wait(10);
   }
 }

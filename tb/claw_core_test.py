@@ -18,9 +18,9 @@ class Asm:
             if isinstance(w, tuple): self.fix.append((len(self.c), w)); self.c.append(0)
             else: self.c.append(w)
         return self
-    def done(self):
-        for i, (k, n) in self.fix: self.c[i] = {"lit": L, "jmp": isa.enc_jmp, "jz": isa.enc_jz, "jnz": isa.enc_jnz, "call": isa.enc_call}[k](self.lab[n])
-        return self.c
+    def done(self, base=0):
+        for i, (k, n) in self.fix: self.c[i] = {"lit": L, "jmp": isa.enc_jmp, "jz": isa.enc_jz, "jnz": isa.enc_jnz, "call": isa.enc_call}[k](self.lab[n] + base)
+        return [isa.enc_jmp(base)] + [0] * (base - 1) + self.c if base else self.c
 
 
 TWO = [k for k, v in isa.ALU.items() if v[1] == 2 and v[2] == 1]
@@ -68,8 +68,8 @@ def single(seed):
     return a.done(), 0
 
 
-def threads(seed):
-    """12 threads with calls, loops, waits, a locked counter and unlocked shared words."""
+def threads(seed, base=0):
+    """12 threads with calls, loops, waits, a locked counter and unlocked shared words; base 0x4000: in the upper 16K words."""
     R = random.Random(seed); a = Asm(); ids = R.sample(range(1, 32), 12)
     for i, t in enumerate(ids): a.put(("lit", f"w{i}"), L(R.randrange(2048) << 5 | t), A("SPAWN"))
     a.put(A("HALT"))
@@ -82,7 +82,7 @@ def threads(seed):
         a.at(f"f{f}"); straight(R, 30, a)
         if f: a.put(("lit", f"f{f-1}"), A("CALLI"))
         straight(R, 10, a); a.put(L(f), A("DROP", ret=True))
-    return a.done(), 40
+    return a.done(base), 40
 
 
 def spawning(seed):
@@ -145,9 +145,9 @@ def language():
 
 def run(job):
     name, (code, ticks, *own) = job
-    assert len(code) <= 16384, name
+    assert len(code) <= 20480, name
     d = os.path.join(BASE, name); os.makedirs(os.path.join(d, "mem"), exist_ok=True)
-    code = code + [0] * (16384 - len(code)) + [i * 40503 & 0xFFFF for i in range(2048)]; data = [(i * 40503) & 0xFFFF for i in range(4096)]; data[5] = data[8] = 0
+    code = code + [0] * (16384 - len(code)); code += [i * 40503 & 0xFFFF for i in range(20480 - len(code))]; data = [(i * 40503) & 0xFFFF for i in range(4096)]; data[5] = data[8] = 0
     if own: data = own[0]
     for b in range(5): open(f"{d}/mem/code_b{b}.mem", "w").write("\n".join("%05x" % w for w in code[b * 4096:b * 4096 + 4096]) + "\n")
     open(f"{d}/mem/data.mem", "w").write("\n".join("%04x" % w for w in data) + "\n")
@@ -166,7 +166,7 @@ def run(job):
     return name, len(got), None
 
 
-jobs = [(f"single{s}", single(s)) for s in range(10)] + [(f"threads{s}", threads(s)) for s in range(16)] + [(f"spawn{s}", spawning(s)) for s in range(8)]
+jobs = [(f"single{s}", single(s)) for s in range(10)] + [(f"threads{s}", threads(s, 0x4000 * (s > 11))) for s in range(16)] + [(f"spawn{s}", spawning(s)) for s in range(8)]
 jobs += [(f"alive{s}", alive(s)) for s in (0, 13, 31)] + [("count_locked", counters(True)), ("count_free", counters(False))] + [(f"maths{s}", maths(s)) for s in range(4)] + [("language", language())]
 total = bad = 0
 with ThreadPoolExecutor(6) as ex:

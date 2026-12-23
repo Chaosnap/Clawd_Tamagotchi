@@ -56,6 +56,23 @@ ERRORS = [  # source, part of the message
 ]
 
 
+PACKED = """
+table S = { "the cat and the hat and the bat and the rat", "then @ the @ the @ other\\n", T("the thin thing", "你好你好你好吗你好好好你"), "\\s4the · the · the · thud…", "", "the" };
+func sbyte(p) { var w = ldc(p >>> 1); return p & 1 ? hi(w) : lo(w); }
+func show(s) {
+  var p = s << 1, q = 0, b;
+  while (1) {
+    if (q) { b = q; q = 0; } else { b = sbyte(p); p++; }
+    if (b >= PAIR0) { q = ldc(pairs() + b); b = lo(q); q = hi(q); }
+    if (!b) { dbg(0); return; }
+    if (b < 8) { if (!q) { q = sbyte(p); p++; } b = b << 8 | q; q = 0; }
+    dbg(b);
+  }
+}
+func main() { var i; for (i = 0; i < len(S); i++) { show(S[i]); wait(1); } }
+"""
+
+
 def main():
     bad = 0
     c = program(os.path.join(HERE, "pinch", "lang.pin"))
@@ -102,6 +119,17 @@ def main():
             if any(x[:len(y)] != y for x, y in zip(by, want)):
                 bad += 1
                 print("FAIL text", lang, by, want)
+        # packed text comes back as it was
+        open(p, "w").write(PACKED.replace("\\\\", "\\"))
+        for lang in (0, 1):
+            c2 = program(p, lang)
+            got = [v for _, v in run(c2, 40).dbg]
+            want = []
+            for s in ("the cat and the hat and the bat and the rat", "then @ the @ the @ other\n", ("the thin thing", "你好你好你好吗你好好好你")[lang], "\x14the · the · the · thud…", "", "the"):
+                want += [c2.glyphs.get(ch, ord(ch)) for ch in s] + [0]
+            if got != want or len(c2.pairs) < 3:
+                bad += 1
+                print("FAIL packed text", lang, len(c2.pairs), got, want)
     if not bad:
         print(f"PASS {checks} language checks, {len(ERRORS)} error messages, stack {depth} of {c.max_ds}, calls {calls} of {c.max_rs}, {c.report()}")
     return bad

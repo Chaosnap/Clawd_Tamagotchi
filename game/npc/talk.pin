@@ -1,0 +1,126 @@
+// What the neighbours say, what they like and what they ask for.
+include "npc/folk.pin";
+
+persist var met, given;                                       // bits: has met this neighbour, has got their present
+persist var wish_who, wish_it;                                // request of the day: neighbour + 1, thing
+
+enum { ANY, WET, DARK, EARLY, SNOWY, FRIEND, DEAR, SOON, AFTER, FIRST };                                       // when a line fits
+inline SAY(who, when) = when << 4 | who;
+table LINES = {
+  SAY(MOSS, FIRST), T("Oh. The crab from the house. I saw you move in. It took me three days to come and say hello.", "哦，是屋里的螃蟹。看着你搬来的，我爬了三天才来打招呼。"),
+  SAY(MOSS, ANY), T("I am on my way to the pond. Since spring.", "我在去池塘的路上。从春天就出发了。"),
+  SAY(MOSS, ANY), T("Crops want water every day. Rain counts.", "庄稼天天要喝水，下雨也算。"),
+  SAY(MOSS, WET), T("Finally somebody else is as wet as I am.", "总算有人和我一样湿了。"),
+  SAY(MOSS, EARLY), T("The dew is best before seven. Do not tell the others.", "七点前的露水最好喝，别告诉别人。"),
+  SAY(MOSS, FRIEND), T("The flowers lean a little when I pass. Now they do it for you, too.", "我路过时，花会低低头。现在它们也朝你低头了。"),
+  SAY(PAGU, FIRST), T("Welcome, cousin! I live among the goods, so please knock before you buy.", "欢迎，表亲！我就住在商品里，买之前请先敲一敲。"),
+  SAY(PAGU, ANY), T("Shells, shards, gold: I buy everything that glitters.", "贝壳、碎片、金子，会发光的我都收。"),
+  SAY(PAGU, ANY), T("Everything has a price. The teapot comes with a view.", "样样都有价。这把茶壶还带风景。"),
+  SAY(PAGU, SNOWY), T("Tea is one coin cheaper when it snows. The cup is one coin dearer.", "下雪天茶便宜一枚金币，杯子贵一枚。"),
+  SAY(PAGU, FRIEND), T("For you I would lower the prices. I will not, but I would.", "换成你我愿意便宜点。不会真便宜，但我愿意。"),
+  SAY(PIP, FIRST), T("Post! Nothing for you. I only wanted to see the claws.", "送信！没有你的，我就想看看钳子。"),
+  SAY(PIP, ANY), T("Somebody always wants something. It is all in the letters.", "总有人想要点什么，信里都写着。"),
+  SAY(PIP, ANY), T("I know every roof. Yours has the best crumbs.", "每个屋顶我都熟，你家的面包屑最好。"),
+  SAY(PIP, WET), T("Wet wings, dry letters. That is the job.", "翅膀可以湿，信不能湿。这就是工作。"),
+  SAY(OTTO, FIRST), T("Quiet … they can hear you blink. I am Otto.", "嘘……你眨眼它们都听得见。我是奥托。"),
+  SAY(OTTO, ANY), T("Strike when the float goes under, not before. That goes for everything.", "浮标沉下去再提竿，别抢。做什么都一样。"),
+  SAY(OTTO, WET), T("They bite best in the rain.", "下雨天最容易上钩。"),
+  SAY(OTTO, ANY), T("Catch the big ones and the small ones inherit the river. Think about it.", "大鱼都钓走了，河就留给小鱼了。你想想。"),
+  SAY(HOOT, FIRST), T("Who? … Ah, you. I have read about you.", "谁？……啊，是你。我在书上读到过。"),
+  SAY(HOOT, ANY), T("Ask me by night. By day I am only a hat for this tree.", "有事晚上来。白天我只是这棵树的帽子。"),
+  SAY(HOOT, FRIEND), T("The round door in the lab? It wants a beacon, and the beacon wants four pieces.", "实验室的圆门？它要一座信标，信标要四块残片。"),
+  SAY(BOLT, FIRST), T("UNIT: BOLT. TASK: DUST. STATUS: ALSO DUST.", "单元：螺丝。任务：灰尘。状态：也是灰尘。"),
+  SAY(BOLT, ANY), T("STUCK BEHIND THE RACK 4 TIMES TODAY. IT IS NICE THERE.", "今日卡在机柜后面四次。那里挺舒服。"),
+  SAY(BOLT, ANY), T("SILICON AND GOLD: CHIP. COPPER AND QUARTZ: BATTERY. BOTH: A FRIEND FOR ME.", "硅加金等于芯片，铜加石英等于电池，都有了，我就有朋友了。"),
+  SAY(BOLT, FRIEND), T("I HAVE DUSTED YOUR KEYBOARD. YOU HAVE 3 NEW FILES.", "已清洁你的键盘。你多了三个新文件。"),
+  SAY(FERN, FIRST), T("Ribbit. I count everything here. You are number one of one.", "呱。这里的东西我都数。你是一只中的第一只。"),
+  SAY(FERN, SOON), T("It will rain. My left knee says so, and it is the honest one.", "要下雨了。左膝盖说的，它比较诚实。"),
+  SAY(FERN, ANY), T("Dry until tomorrow. If not, I was singing.", "到明天都不会下雨。要是下了，就当我在唱歌。"),
+  SAY(FERN, WET), T("Listen! This is my favourite drop. No, this one!", "听！这滴是我最喜欢的。不对，是这滴！"),
+  SAY(KERNEL, FIRST), T("(The cat looks at you as if you were a process it could stop.)", "（猫看着你，像在看一个随时能杀掉的进程。）"),
+  SAY(KERNEL, ANY), T("Mrrp.", "喵呜。"),
+  SAY(KERNEL, ANY), T("(It is lying on the escape key. It knows.)", "（它正躺在 Esc 键上。它是故意的。）"),
+  SAY(KERNEL, FRIEND), T("(It presses its head against your claw. Priority: highest.)", "（它把头抵在你的钳子上。优先级：最高。）"),
+  SAY(LUMI, FIRST), T("Warm. Bright. Are you the moon?", "暖的，亮的。你是月亮吗？"),
+  SAY(LUMI, ANY), T("I went to the moon once. It was a lamp.", "我去过一次月亮。原来是盏灯。"),
+  SAY(LUMI, FRIEND), T("If all lamps go out, I will come to you.", "要是灯都灭了，我就来找你。"),
+  SAY(NULL, FIRST), T("… You can see me? Most people only find me when something crashes.", "……你看得见我？别人都是出错了才发现我。"),
+  SAY(NULL, ANY), T("I point at nothing. It points back.", "我指向虚无，虚无也指着我。"),
+  SAY(NULL, FRIEND), T("You say hello to a zero. That is worth something.", "你会跟一个零打招呼。这很珍贵。"),
+  SAY(ORACLE, FIRST), T("80 000 000 beats a second, and one of them walked in here. Hello, thread one.", "每秒八千万次心跳，其中一个走进来了。你好，一号线程。"),
+  SAY(ORACLE, ANY), T("% threads are awake now. Each of them thinks it is the only one.", "现在醒着 % 个线程，个个都以为自己是唯一的。"),
+  SAY(ORACLE, ANY), T("Night is only a palette. Somebody turns the numbers down, so that you can sleep.", "夜晚只是一张调色板。有人把数字调低，好让你睡觉。"),
+  SAY(ORACLE, ANY), T("When nobody watches, the world goes on. I checked.", "没人看的时候世界也在继续。我查过了。"),
+  SAY(ORACLE, FRIEND), T("You ask what is outside. I only know there is a cable, and at the end of it somebody who smiles.", "你问外面是什么。我只知道有根线，线的那头有人在笑。"),
+};
+table LIKES = { IT_BERRY, IT_CARROT, IT_SHELL, IT_SHARD, IT_WHEAT, IT_PANCAKES, IT_SUSHI, IT_FISH, IT_SHROOM, IT_PIE, IT_BATTERY, IT_WIRE, IT_HONEY, IT_SOUP, IT_FISH, IT_EGG, IT_LED, IT_CRYSTAL, IT_SHARD, IT_FEATHER, IT_CHIP, IT_COFFEE };
+table PRICE = { 5, 6, 8, 20, 6, 5, 18, 12, 30, 90, 30, 34, 38, 48, 60, 12, 5, 3, 8, 10, 14, 26, 40, 14, 48, 30, 26, 6, 5, 14, 10, 8, 1, 16, 1, 12, 60, 1, 1, 200 };
+
+func fits(i, k) {
+  switch (k) {
+    case WET: return rain;
+    case DARK: return night;
+    case EARLY: return between(5, 9);
+    case SNOWY: return season() == WINTER;
+    case FRIEND: return heart[i] >= 40;
+    case SOON: return forecast();
+  }
+  return k == ANY;
+}
+var last_line;
+func line_for(i) {                                            // what fits the moment comes three times as often
+  var k, s = 0, n = 0, w, fresh = !(met >>> i & 1), g;
+  for (k = 0; k < len(LINES); k += 2) {
+    w = LINES[k]; g = w >> 4 == ANY ? 1 : 3;
+    if ((w & 15) == i && (w >> 4 == FIRST ? fresh : !fresh && k != last_line && fits(i, w >> 4))) { n += g; if (rndn(n) < g) s = k; }
+  }
+  last_line = s;
+  return LINES[s + 1];
+}
+func thank(i, n, s, it) { like(i, n); sign(i, EM_HEART); h_emote = EM_HEART + 1; h_et = 45; say(i, s, it); }
+func talk_line(k) { puts(l_c + 8, k == 0 ? T("Tell me more", "再聊聊") : k == 1 ? T("I have something for you", "送你一样东西") : k == 2 ? T("Bye!", "再见！") : T("Three riddles, please!", "来三个谜语！"), l_st); return k == 1 ? IT_LETTER : k == 3 ? IT_FEATHER : -1; }
+func talk(i) {
+  var k, fresh = !(met >>> i & 1);
+  npc[i].busy = 1; stand(); h_gx = 1; cheer(20);
+  if (i == PAGU && !between(8, 20) || i == HOOT && !night) { muse(T("Fast asleep.", "睡得正香。")); npc[i].busy = 0; return; }
+  say(i, line_for(i), SYS_THREADS);
+  if (fresh) { lock { met |= 1 << i; } like(i, 5); }
+  if (!today(i)) { mark_today(i); like(i, 3); }
+  if (wish_who == i + 1 && use(wish_it, 1)) {                 // the request of the day
+    wish_who = 0;
+    say(CLAWD, T("@? Here you are.", "@？给你带来了。"), wish_it);
+    thank(i, 12, T("You are the best crab I know. And I know two.", "你是我认识的最好的螃蟹。我一共认识两只。"), 0);
+    earn(PRICE[wish_it] * 3 + 10); learn(-1, 12);
+  }
+  if (heart[i] >= 50 && !(given >>> i & 1)) {                 // a present for a friend
+    lock { given |= 1 << i; }
+    say(i, T("I have kept this for somebody. I think it is you.", "这个我一直留着要送人。我想就是你了。"), 0);
+    own(PRESENTS[i]);
+  }
+  if (i == OTTO && heart[i] >= 30 && !did(ST_BEACH)) { done(ST_BEACH); say(i, T("There is a beach behind the bend. Take my boat, it knows the way.", "河湾后面有片海滩。坐我的船去吧，它认得路。"), 0); }
+  if (i == ORACLE && !did(ST_ORACLE)) ending();
+  while (manual) {
+    k = pick(NAMES[i], i == HOOT ? 4 : 3, talk_line, 0); ui_drop();
+    if (k == 3) riddles();
+    if (k) break;
+    say(i, line_for(i), SYS_THREADS);
+  }
+  if (manual && k == 1) {
+    k = choose(T("For you:", "送什么？"), 0);
+    if (k >= 0) if (use(k, 1)) {
+      if (LIKES[i * 2] == k || LIKES[i * 2 + 1] == k) thank(i, 10, T("@! How did you know?", "@！你怎么知道的？"), k);
+      else thank(i, 3, T("@. Thank you, I will find a place for it.", "@呀。谢谢，我会找个地方放好的。"), k);
+    }
+  }
+  ui_drop(); npc[i].busy = 0; h_gx = 0;
+}
+// ---------------------------------------------------------------- letters
+func new_wish() { var i = rndn(9); if (i != HOOT) { wish_who = i + 1; wish_it = LIKES[i * 2 + rndn(2)]; } }      // at midnight
+func act_mail() {
+  if (!mail) { if (manual) { say(CLAWD, wish_who ? T("Nothing new. Somebody is still waiting for: @", "没有新的信。还有人在等：@") : T("Empty. It smells of sparrow.", "空的，有股麻雀味。"), wish_it); ui_drop(); } return; }
+  mail = 0; mark_today(DAY_LETTER); cheer(40); learn(-1, 2);
+  thing(1, IT_LETTER, 4, 4); arms(ARM_HOLD, ARM_HOLD); h_gy = -1; wait(40);
+  if (wish_who) say(wish_who - 1, T("Dear Clawd, do you have this: @? It would make my day. There are coins in it for you.", "亲爱的小克：你有没有@？有的话我会高兴一整天。会给你金币的。"), wish_it);
+  else say(PIP, T("Dear reader, there was no letter, so I wrote one. The weather up here is fine.", "亲爱的读者：今天没有信，所以我写了一封。上面天气很好。"), 0);
+  ui_drop();
+}
