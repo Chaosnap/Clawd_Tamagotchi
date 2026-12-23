@@ -232,6 +232,9 @@ class Show(Pilot):
         self.calm(1200)
         self.en = self.eyes.text(48, 1, 6) == "Clawd"
         self.notice("CLAWD.OS", self.t("正在准备，请稍等……", "Getting ready …"))
+        self.tap("x")                                          # in a new world he introduces himself at the first key
+        self.until(lambda: self.panel() == "talk", 45)
+        self.calm()
         self.lose_track()
         self.morning()
         self.travel(ROOM)
@@ -267,7 +270,12 @@ class Show(Pilot):
         self.notice()
         self.wait(20)
         if names[0] == "title":
-            self.to_title()
+            for _ in range(3):
+                try:
+                    self.to_title()
+                    break
+                except Lost:
+                    self.calm()
         self.open()
         for name in names:
             scene, zh, en = SCENES[name]
@@ -304,7 +312,7 @@ class Show(Pilot):
 
 # ------------------------------------------------------------------------------------------------------------------------------ the scenes
 def title(s):
-    if not s.dark() and not s.title():
+    if s.here() is not None:
         s.to_title()
     s.until(s.title, 200)                                      # the letters fall
     s.wait(130)

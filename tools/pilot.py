@@ -517,7 +517,8 @@ class Pilot:
             if self.panel() == "list":
                 return
             self.tap("tab")
-            self.until(lambda: self.panel() == "list", 40)
+            if not self.until(lambda: self.panel(), 40) or self.panel() != "list":
+                self.calm()                                    # somebody has begun to talk just then
         raise Lost("menu")
 
     def back(self, n=1):
