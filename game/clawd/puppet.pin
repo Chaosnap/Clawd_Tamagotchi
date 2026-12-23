@@ -1,0 +1,129 @@
+// 小克 is a paper doll: body, clothes, eyes, arms, hat and tools are entities of their own, placed here every tick.
+// Whoever acts for him only sets the variables below. The rules are those of tools/fitting.py. Thread TH_PUPPET.
+include "world/view.pin";
+
+var h_auto = 1;                        // stands, walks and jumps as his legs demand; 0: h_body and h_frame say how
+var h_body, h_frame, h_eyes, h_mouth;  // A_CLAWD_*, picture, EYE_* (-1 none), mouth 1..4
+var h_al, h_ar;                        // arms ARM_*, left and right as he sees the world when he looks to the right
+var h_tilt, h_sway, h_bend, h_lift;    // hardware pose; pixels above his place
+var h_item, h_iframe, h_iflip;         // thing in his hand: animation + 1
+var h_gx, h_gy;                        // where his eyes go
+var h_emote, h_et;                     // sign over his head: EM_* + 1, ticks
+var h_big, h_ghost;                    // magic: double size, transparent
+persist var w_hat, w_suit, w_back, w_face, skin;             // clothes: animation + 1
+var on_hat, on_skin = 99;              // what he wears for the moment instead (nightcap); colours loaded
+var hand_x, hand_y, head_y;            // for particles and things that belong to his hand and head
+
+table SKINS = {                        // colour, shade, dark shade
+  C_CRAB, C_CRAB_M, C_CRAB_D,  C_LEAF, C_SAGE, C_MOSS,  C_STEEL, C_SLATE, C_COAL,  C_WHITE, C_FOG, C_SILVER,  C_WOOD, C_BARK, C_UMBER,
+  C_GOLD, C_OCHRE, C_WOOD,  C_AZURE, C_BLUE, C_NAVY,  C_LILAC, C_GRAPE, C_PLUM,  C_GLOW_C, C_TEAL, C_SEA,
+};
+enum { SK_CRAB, SK_FROG, SK_CAT, SK_BUNNY, SK_BEAR, SK_GOLD, SK_BLUE, SK_VIOLET, SK_BIT };
+
+func feel(e, em) { h_eyes = e; if (em >= 0) { h_emote = em + 1; h_et = 45; } }
+func arms(l, r) { h_al = l; h_ar = r; }
+func pose(tilt, sway, bend) { h_tilt = tilt; h_sway = sway; h_bend = bend; }
+func act_body(b, f) { h_auto = 0; h_body = b; h_frame = f; }
+func relax() {                         // back to normal, hands empty
+  h_auto = 1; h_eyes = EYE_OPEN; h_mouth = 0; h_lift = 0; h_item = 0; h_iframe = 0; h_iflip = 0; h_gx = 0; h_gy = 0; on_hat = 0;
+  arms(ARM_OUT, ARM_OUT); pose(0, 0, 0);
+}
+
+// used by the puppet thread only
+var p_x, p_y, p_flags, p_head, p_half;
+func sxt6(v) { return (v & 63 ^ 32) - 32; }
+func part(e, a, dx, n, own) {          // picture a (already chosen for eyes: -1); its middle is dx beside his middle, its lowest row n above his feet
+  if (a >= 0) look(e, a);
+  dx += h_sway * (own ? n : n + 2) >> 4;
+  if (h_big) { dx <<= 1; n = (n << 1) - (h_tilt * dx >> 4); } else n -= h_tilt * dx >> 4;
+  at(e, p_x + (h_left ? -dx : dx), p_y - n);
+  ENT[e].pose = h_tilt & 15 | (own ? h_sway & 15 : 0) << 4 | 0xF800;
+  ENT[e].attr = ENT[e].attr & 0xFFF0 | h_map;
+  ENT[e].flags = p_flags;
+}
+func worn(e, a) {                      // a: animation + 1; hangs on his head
+  var w;
+  if (!a) { ENT[e].flags = 0; return; }
+  a--;
+  w = ldc(ANIM + a * 4 + 3);
+  part(e, a, sxt6(w >> 5), p_head - (w & 31), 1);
+}
+func arm(e, s, how) {
+  var o = ARMS[how * 2], q = ARMS[how * 2 + 1], w = q & 15, h = q >> 4 & 15, front = q >> 8, d = p_half + sxt6(o >> 6), top = p_head - sxt6(o), right = s ^ h_left, lean, x, y;
+  if (s) { hand_x = d + (sxt6(o >> 6) > -4 && !front ? w : w >> 1); hand_y = sxt6(o) < 0 ? top : top - (h >> 1); }
+  lean = h_sway * (top - (h >> 1)) >> 4;
+  y = (h_tilt * (s ? d : -d) >> 4) + h - top;
+  x = right ? d + (w >> 1) : -d - w + (w >> 1);
+  x += h_left ? -lean : lean;
+  if (h_big) { x <<= 1; y <<= 1; w <<= 1; h <<= 1; }
+  at(e, p_x + x, p_y + y);
+  ENT[e].shape = w << 8 | h;
+  ENT[e].gfx = SKINS[skin * 3 + front];
+  ENT[e].attr = LAYER_MAIN << 9 | h_map;
+  ENT[e].flags = how == ARM_HIDE ? 0 : p_flags & ~(EF_X2 | EF_FLIPX) | EF_RECT;
+}
+func puppet() {
+  var b, f, k, c, v, eyes, n = 0, blink = 60, w, gx, gy;
+  for (b = E_BACK; b <= E_EMOTE; b++) ENT[b].attr = LAYER_MAIN << 9;
+  anim(E_EYES, A_CLAWD_EYES); anim(E_EMOTE, A_EMOTE);
+  while (1) {
+    n++;
+    c = ENT[E_HERO].contact; v = ENT[E_HERO].vx;
+    b = h_body; f = h_frame; eyes = h_eyes;
+    if (h_auto) {
+      f = 0;
+      if (!(c & EC_GROUND) && ENT[E_HERO].flags & EF_GRAV && abs(ENT[E_HERO].vy) > 20) { b = A_CLAWD_JUMP; f = ENT[E_HERO].vy > 0; }
+      else b = abs(v) > 6 ? A_CLAWD_WALK : A_CLAWD_STAND;
+    }
+    if (skin != on_skin) { on_skin = skin; for (k = 0; k < 3; k++) SUBPAL[17 * 16 + 1 + k] = SKINS[skin * 3 + k]; }
+    // body
+    look(E_BODY, b);
+    if (b == A_CLAWD_WALK) f = ENT[E_BODY].actl & 0x80 ? 0 : ENT[E_BODY].ast & 3; else if (b != A_CLAWD_DUCK && b != A_CLAWD_DANGLE || !h_auto && f) frame(E_BODY, f);
+    w = ldc(ANIM + b * 4 + 3);
+    k = RIG[(w & 0x7FF) + f];
+    p_x = pxi(ENT[E_HERO].x); p_y = pxi(ENT[E_HERO].y) - h_lift;
+    p_head = (k >> 9) + h_bend;
+    p_half = b == A_CLAWD_FLAT ? 10 : b == A_CLAWD_DUCK ? 9 : 8;
+    p_flags = EF_ACTIVE | (h_left ? EF_FLIPX : 0) | (h_big ? EF_X2 : 0) | (h_ghost ? EF_GHOST : 0) | ENT[E_HERO].flags & EF_WHITE;
+    head_y = p_y - (h_big ? p_head << 1 : p_head);
+    worn(E_BACK, w_back);
+    at(E_BODY, p_x, p_y);
+    ENT[E_BODY].pose = h_tilt & 15 | (h_sway & 15) << 4 | (h_bend & 7) << 8 | w & 0xF800;
+    ENT[E_BODY].attr = ENT[E_BODY].attr & 0xF7F0 | h_map | (h_lift < 2) << 11;
+    ENT[E_BODY].contact = c & EC_GROUND;
+    ENT[E_BODY].flags = p_flags;
+    worn(E_SUIT, w_suit);
+    // eyes: blink now and then, follow the mouse
+    blink--;
+    if (blink < 3) { if (eyes == EYE_OPEN) eyes = EYE_BLINK; if (blink < 0) blink = rr(40, 160); }
+    if (eyes < 0) ENT[E_EYES].flags = 0;
+    else {
+      gx = h_gx; gy = h_gy;
+      if (INP_MB & 0x100) look_t = 90;
+      if (look_t) { look_t--; if (!gx && !gy) { gx = clamp((INP_MX + VID_CAMX - p_x) / 16, -1, 1); if (INP_MX + VID_CAMX < p_x - 10) gx = -1; gy = INP_MY + VID_CAMY < p_y - 24; if (h_left) gx = -gx; } }
+      picture(E_EYES, G_CLAWD_EYES + eyes * R_CLAWD_EYES, PAL_CLAWD_EYES[eyes]);
+      part(E_EYES, -1, ((k >> 5 & 15) ^ 8) - 8 + gx, (k & 31) + h_bend + gy, 0);
+    }
+    worn(E_FACE, h_mouth ? A_CLAWD_MOUTH + 1 : w_face);
+    if (h_mouth) frame(E_FACE, h_mouth - 1);
+    worn(E_HAT, on_hat ? on_hat : w_hat);
+    arm(E_ARML, 0, h_al); arm(E_ARMR, 1, h_ar);
+    if (h_item) {
+      w = ldc(ANIM + h_item * 4 - 1);
+      part(E_ITEM, h_item - 1, hand_x - sxt6(w >> 5), hand_y - (w & 31), 1);
+      if (ldc(ANIM + h_item * 4 - 3) & 0x7800) frame(E_ITEM, h_iframe);
+      if (h_iflip) ENT[E_ITEM].flags ^= EF_FLIPX;
+    } else ENT[E_ITEM].flags = 0;
+    // sign over his head
+    if (h_et) {
+      h_et--;
+      picture(E_EMOTE, G_EMOTE + (h_emote - 1) * R_EMOTE, PAL_EMOTE[h_emote - 1]);
+      ENT[E_EMOTE].attr = ENT[E_EMOTE].attr & 0xF9F0 | h_map | LAYER_FRONT << 9;
+      at(E_EMOTE, p_x + (h_left ? -13 : 13), head_y - 1 - (h_et > 38 ? 0 : h_et > 32 ? 2 : 3));
+      ENT[E_EMOTE].flags = h_et < 8 && h_et & 1 ? 0 : EF_ACTIVE;
+    } else ENT[E_EMOTE].flags = 0;
+    hand_x = p_x + (h_left ? -hand_x : hand_x); hand_y = p_y - hand_y;
+    wait(1);
+  }
+}
+var look_t;

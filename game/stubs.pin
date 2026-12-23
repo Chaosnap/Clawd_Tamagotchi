@@ -1,0 +1,6 @@
+record npc[11] { map, busy }
+func talk(i) { say(i, "...", 0); ui_drop(); }
+func trick() { clip(CL_WAVE, 3); }
+func arcade() {}
+func act_puzzle() {} func act_tank() {} func act_round() {} func act_clothes() {} func act_tea() {} func act_shop() {} func act_magic() {}
+func act_mail() {} func act_mine() {} func act_owl() {} func act_fish() {}

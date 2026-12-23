@@ -1,0 +1,20 @@
+include "world/gaia.pin";
+include "stubs.pin";
+func hud_loop() { var i; window(W_HUD, 0, 48, 160, 2, TX_HUD); while (1) { hud_line(); status_line(h_act ? ACTS[h_act * 4 + 2] : 0); wait(5); } }
+func main() {
+  var i, t, idle = 1200, was;
+  start_up();
+  for (i = 0; i < 16; i++) TSTYLE[i] = STYLES[i];
+  ENT[E_HERO].attr = LAYER_MAIN << 9; ENT[E_HERO].flags = EF_ACTIVE | EF_PHYS | EF_GRAV | EF_TILE | EF_STEP | EF_HIDE; ENT[E_HERO].box = 15 << 8 | 7;
+  if (!bag[IT_EGG]) { bag[IT_EGG] = 2; bag[IT_WHEAT] = 3; bag[IT_CARROT] = 1; bag[IT_SHROOM] = 2; bag[IT_SEED_C] = 3; bag[IT_SEED_W] = 2; }
+  relax(); manual = 0;
+  spawn(TH_TIME, time, 0); spawn(TH_VIEW, viewer, 0); spawn(TH_PUPPET, puppet, 0); spawn(TH_GAIA, gaia, 0); spawn(TH_HUD, hud_loop, 0); spawn(TH_TOAST, notes, 0);
+  travel(M_ROOM, 84, 80);
+  spawn(TH_HERO, hero, 0);
+  while (1) {
+    wait(1);
+    if (INP_PAD | INP_PADP) idle = 0; else if (idle < 1200) idle++;
+    was = manual; manual = INP_SW & 1 || idle < 1200;
+    if (h_act && !ui_by && !go_m && (INP_PADP & PB_B || manual && !was)) { lock { kill(TH_HERO); } tidy(); stand(); spawn(TH_HERO, hero, 0); }
+  }
+}

@@ -1,0 +1,43 @@
+// The strip below the picture. Thread TH_HUD.
+include "clawd/life.pin";
+
+var h_act;                                                    // what he is doing, ACT_*
+var hint_s;                                                   // right end of the strip: what the keys do now
+table PLACES = {
+  T("Clawd's room", "小克的房间"), T("Studio", "工作室"), T("Kitchen", "厨房"), T("Lab", "电子实验室"), T("Pagu's shop", "帕古的店"), T("Garden", "花园"), T("Forest", "森林"),
+  T("River", "河边"), T("Mine", "矿洞"), T("Beach", "海滩"), T("The Die", "晶圆"), T("Bug Hunt", "捉虫"), T("Crab Runner", "螃蟹快跑"), T("Circuits", "电路谜题"), T("Sandbox", "沙盒"), "",
+};
+table SEASON = { T("spring", "春"), T("summer", "夏"), T("autumn", "秋"), T("winter", "冬") };
+table EIGHTH = { ' ', '▏', '▎', '▍', '▌', '▋', '▊', '▉', '█' };
+func bar(c, v, st) {                                          // v 0..1000 in 8 cells
+  var i, k;
+  v = v >> 4;
+  for (i = 0; i < 8; i++) { k = clamp(v, 0, 8); TEXT[c + i] = st << 12 | EIGHTH[k]; v -= 8; }
+  return c + 8;
+}
+func hud_line() {
+  var c, s;
+  c = puts(TX_HUD + 1, NAMES[CLAWD], ST_HUD);
+  c = fmt(c + 1, "Lv%", ST_DIM, level);
+  c = puts(TX_HUD + 18, "♥ ", fun < 250 ? ST_BAD : ST_DIM); bar(c, fun, ST_BAR);
+  c = puts(TX_HUD + 31, T("food ", "饱 "), food < 250 ? ST_BAD : ST_DIM); bar(c, food, ST_BAR);
+  c = puts(TX_HUD + 47, T("rest ", "力 "), rest < 250 ? ST_BAD : ST_DIM); bar(c, rest, ST_BAR);
+  c = fmt(TX_HUD + 63, "◉ %  ", ST_GOOD, coins);
+  s = rain ? season() == WINTER ? T("snow", "雪") : T("rain", "雨") : cloud > 120 ? T("clouds", "多云") : night ? T("clear", "晴夜") : T("sunny", "晴");
+  fill(TX_HUD + 100, 60, ST_HUD << 12 | ' ');
+  c = TX_HUD + 159 - width(PLACES[h_map], 0) - width(s, 0) - width(SEASON[season()], 0) - 22;
+  c = puts(c, PLACES[h_map], ST_HUD); c = puts(c, " · ", ST_DIM);
+  c = puts(c, s, ST_DIM); c = puts(c, " · ", ST_DIM); c = puts(c, SEASON[season()], ST_DIM);
+  c = fmt(c, T(" day %", " 第%天"), ST_DIM, day); c++;
+  c = two(c, hour(), ST_HUD); c = puts(c, ":", ST_HUD); two(c, minute % 60, ST_HUD);
+}
+table STARS6 = { '·', '✢', '✳', '✶', '✻', '✽' };
+func status_line(s) {
+  var c = TX_HUD + 161;
+  fill(TX_HUD + 160, 160, ST_HUD << 12 | ' ');
+  if (s) {
+    TEXT[c] = ST_BAD << 12 | STARS6[SYS_TICK / 5 % 6];
+    c = puts(c + 2, s, ST_HUD);
+  }
+  if (hint_s) puts(TX_HUD + 319 - width(hint_s, 0), hint_s, ST_DIM);
+}

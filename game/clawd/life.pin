@@ -1,0 +1,45 @@
+// What he needs, what he has, what he can do.
+include "clawd/puppet.pin";
+
+persist var food = 700, rest = 800, fun = 600;                // 0..1000
+persist var coins = 60, xp, level = 1;
+enum { SKILL_CODE, SKILL_COOK, SKILL_FISH, SKILL_MAKE, SKILL_GROW, SKILLS };
+persist var skill[5];
+persist var bag[40];
+persist var heart[11];                                        // friendship 0..100
+persist var story, day_flags[2];                              // bits: what has happened ever, today
+var asleep;
+
+enum { ST_MET, ST_BEACH, ST_DIE, ST_FISH, ST_MINE, ST_BOARDS, ST_OWL, ST_WHALE, ST_NULL, ST_BOOK, ST_ORACLE, ST_HELLO, ST_SPELLS };      // bits of story
+func did(b) { return story >>> b & 1; }
+func done(b) { lock { story |= 1 << b; } }
+enum { DAY_LETTER = 11, DAY_HONEY, DAY_CAKE, DAY_FRIDGE, DAY_SHELLS, DAY_WOOD, DAY_WISH, DAY_TEA };                                  // 0..10: talked to this neighbour
+func today(b) { return day_flags[b >> 4] >>> (b & 15) & 1; }
+func mark_today(b) { lock { day_flags[b >> 4] |= 1 << (b & 15); } }
+
+func change(v, d) { return clamp(v + d, 0, 1000); }
+func feed(d) { lock { food = change(food, d); } }
+func cheer(d) { lock { fun = change(fun, d); } }
+func tire(d) { lock { rest = change(rest, -d); } }
+func get(i, n) { lock { bag[i] = min(bag[i] + n, 99); } if (view == h_map || manual) note("+ @", i); }
+func use(i, n) { var ok = 0; lock { if (bag[i] >= n) { bag[i] -= n; ok = 1; } } return ok; }
+func earn(n) { lock { coins = min(coins + n, 9999); } note(T("+% coins", "+% 金币"), n); }
+func pay(n) { var ok = 0; lock { if (coins >= n) { coins -= n; ok = 1; } } return ok; }
+func learn(k, n) {                                            // skill and experience
+  if (k >= 0 && !rndn(3 + (skill[k] >> 3))) lock { skill[k] = min(skill[k] + 1, 99); }
+  xp += n;
+  if (xp >= level * 20 + 10) {
+    xp = 0; level++;
+    earn(level * 5);
+    note(T("Level %!", "升到 % 级！"), level);
+    burst(P_STORY, FX_CONFETTI, p_x, head_y - 6, 40);
+  }
+}
+func like(who, n) { lock { heart[who] = clamp(heart[who] + n, 0, 100); } }
+
+func body_clock() {                                           // once a minute of the world, from the clock thread
+  if (asleep) { lock { rest = change(rest, 3); } if (!(minute & 3)) feed(-1); return; }
+  if (minute % 5) tire(1);
+  if (minute % 5) feed(-1);
+  if (minute % 3) cheer(food < 150 || rest < 100 ? -3 : -1);
+}

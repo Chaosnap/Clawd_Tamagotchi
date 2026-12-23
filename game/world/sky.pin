@@ -1,0 +1,122 @@
+// Time, seasons, the colours of the sky, sunlight and the weather ring. Thread TH_TIME.
+include "lib/ui.pin";
+
+persist var minute = 480, day = 1, fast;                     // 0..1439, day number, clock runs 8 times as fast
+persist var air[32];                                         // moisture of 32 pieces of sky around the world, 0..255; bit 8: raining
+var wind = 6, cloud, rain, sun = 128;                        // here and now: -4..16, 0..255, 0..3, brightness of daylight 0..128
+var night, warp;                                             // time for lamps; a minute per tick, while he sleeps
+var bright = 40;                                             // brightness that a room or cave has of its own, 0..255
+enum { SPRING, SUMMER, AUTUMN, WINTER };
+inline season() = (day - 1 >> 2) & 3;                        // four days each
+inline hour() = minute / 60;
+func between(a, b) { return a <= b ? minute >= a * 60 && minute < b * 60 : minute >= a * 60 || minute < b * 60; }   // hours
+
+// Colours as 5:6:5. A row: time, five bands of sky from top to horizon, stars, colour of the light
+inline C5(r, g, b) = r >> 3 << 11 | g >> 2 << 5 | b >> 3;
+table HOURS = {
+  0,    C5(16, 18, 44), C5(20, 24, 56), C5(26, 32, 68), C5(36, 44, 84), C5(48, 58, 98), C5(200, 210, 244), C5(66, 82, 142),
+  270,  C5(16, 18, 44), C5(20, 24, 56), C5(28, 34, 72), C5(40, 48, 88), C5(56, 64, 104), C5(200, 210, 244), C5(66, 82, 142),
+  345,  C5(52, 58, 108), C5(92, 80, 128), C5(156, 104, 136), C5(222, 142, 124), C5(248, 196, 140), C5(180, 170, 200), C5(150, 134, 160),
+  430,  C5(86, 136, 192), C5(118, 164, 204), C5(158, 190, 214), C5(204, 212, 212), C5(246, 226, 194), C5(118, 164, 204), C5(236, 226, 214),
+  600,  C5(79, 127, 184), C5(111, 155, 200), C5(149, 184, 212), C5(188, 210, 218), C5(230, 226, 207), C5(79, 127, 184), C5(255, 255, 255),
+  960,  C5(79, 127, 184), C5(111, 155, 200), C5(149, 184, 212), C5(188, 210, 218), C5(230, 226, 207), C5(79, 127, 184), C5(255, 255, 255),
+  1090, C5(84, 112, 168), C5(132, 142, 184), C5(196, 170, 172), C5(238, 190, 146), C5(252, 214, 148), C5(132, 142, 184), C5(255, 232, 196),
+  1160, C5(58, 58, 112), C5(108, 76, 124), C5(180, 94, 110), C5(232, 128, 88), C5(250, 184, 104), C5(150, 120, 160), C5(236, 184, 154),
+  1225, C5(32, 34, 78), C5(48, 46, 96), C5(76, 60, 112), C5(116, 78, 116), C5(160, 102, 112), C5(190, 184, 226), C5(130, 118, 164),
+  1300, C5(16, 18, 44), C5(20, 24, 56), C5(26, 32, 68), C5(36, 44, 84), C5(48, 58, 98), C5(200, 210, 244), C5(66, 82, 142),
+  1441, C5(16, 18, 44), C5(20, 24, 56), C5(26, 32, 68), C5(36, 44, 84), C5(48, 58, 98), C5(200, 210, 244), C5(66, 82, 142),
+};
+var lr, lg, lb;                                              // sunlight, 0..255
+func channel(w, k) { return k == 0 ? w >>> 8 & 0xF8 : k == 1 ? w >>> 3 & 0xFC : w << 3 & 0xF8; }
+func mixed(t, k, f) { var a = channel(ldc(t), k); return a + mulq8(channel(ldc(t + 8), k) - a, f); }
+func colour(c, r, g, b) { PALBASE[c].rg = r << 8 | g; PALBASE[c].b = b; }
+func lit(c, w, add) {                                        // colour c = w (5:6:5) under this light
+  colour(c, mulq8(channel(w, 0), lr) + add, mulq8(channel(w, 1), lg) + add, mulq8(channel(w, 2), lb) + add);
+}
+
+table SEASONS = {                                            // LEAF, SAGE, MOSS, FOREST, near hills; spring and summer are the drawn colours
+  C5(159, 180, 114), C5(116, 144, 92), C5(79, 108, 75), C5(52, 80, 63), C5(91, 125, 98),
+  C5(150, 178, 92), C5(104, 142, 78), C5(70, 106, 66), C5(46, 78, 56), C5(80, 122, 84),
+  C5(224, 164, 78), C5(190, 116, 58), C5(134, 80, 52), C5(84, 58, 50), C5(150, 108, 76),
+  C5(236, 240, 244), C5(196, 208, 220), C5(126, 146, 160), C5(66, 86, 100), C5(172, 188, 202),
+};
+inline out_doors(m) = 0x92E0 >>> m & 1;                      // garden, forest, river, beach, track, title
+func sky() {                                                 // computes all colours of this minute
+  var t = HOURS, f, i, k, g, c, v, m = view;
+  while (ldc(t + 8) <= minute) t += 8;
+  f = (minute - ldc(t) << 7) / (ldc(t + 8) - ldc(t)) << 1;
+  t++;
+  lr = mixed(t + 6, 0, f); lg = mixed(t + 6, 1, f); lb = mixed(t + 6, 2, f);
+  sun = lg >> 1;
+  night = sun < 74;
+  g = mulq8(mixed(t + 3, 1, f), 220);                        // the grey of clouds
+  for (i = 0; i < 6; i++) {
+    v = i < 5 ? cloud : cloud >> 1;
+    c = C_SKY0 + (i < 5 ? i : 7);                            // five bands and the stars
+    k = mixed(t + i, 0, f); PALBASE[c].rg = k + mulq8(g - k, v) << 8;
+    k = mixed(t + i, 1, f); PALBASE[c].rg |= k + mulq8(g + 3 - k, v);
+    k = mixed(t + i, 2, f); PALBASE[c].b = k + mulq8(g + 7 - k, v);
+  }
+  i = 256 - (cloud >> 2);                                    // clouds take some light
+  lr = mulq8(lr, i); lg = mulq8(lg, i); lb = mulq8(lb, min(256, i + 20));
+  VID_STARS = sun < 100 ? max(0, 100 - sun - (cloud >> 2)) : 0;
+  hills(m);
+  daylight(m);
+}
+func hills(m) {
+  var s = season() * 5, i, w;
+  if (m == M_BEACH || m == M_TITLE) { lit(C_HILLN, C5(72, 126, 160), 0); lit(C_HILLF, C5(120, 150, 170), 0); }                 // the sea
+  else { lit(C_HILLN, SEASONS[s + 4], 0); lit(C_HILLF, C5(130, 156, 160), 8); }
+  if (m < M_GARDEN || m > M_RIVER) s = 0;                    // leaves change their colours outside only
+  for (i = 0; i < 4; i++) { w = SEASONS[s + i]; colour(C_LEAF - i, channel(w, 0), channel(w, 1), channel(w, 2)); }
+}
+func lamplit(k, lamp) { return max(k, lamp) + (min(k, lamp) >> 2) >> 1; }
+func daylight(m) {                                           // light level 0 is the light of the place, 3 the light of a lamp, 1 and 2 lie between
+  var i, r = lr, g = lg, b = lb, k = 128 + sun;
+  if (!out_doors(m)) {
+    if (m < M_GARDEN) { r = mulq8(r, k); g = mulq8(g, k); b = mulq8(b, k); } else { r = 0; g = 0; b = bright; }                // light from the window
+    r = min(128, lamplit(r, bright)); g = min(128, lamplit(g, bright - (bright >> 3))); b = min(128, lamplit(b, bright - (bright >> 2)));
+  } else { r >>= 1; g >>= 1; b >>= 1; }
+  for (i = 0; i < 4; i++) {
+    LVL[i].mul_rg = r + (128 - r) * i / 3 << 8 | g + (128 - g) * i / 3;
+    LVL[i].mul_b = b + (124 - b) * i / 3;
+  }
+}
+
+// The ring: 32 pieces of air drift from west to east, one place an hour. Wet fronts form over the sea; over land the air
+// has to rise and the rain begins. What falls here was over the beach before, and three places to the west is the weather of the next hours.
+const HOME = 12, SEA = 20, COAST = 9;
+func air_at(p) { return air[p - day * 24 - hour() & 31]; }
+func weather() {                                             // once an hour
+  var i, k, p, a, wet, c = SEA + rndn(12);
+  wind = clamp(wind + rr(-3, 3) + (6 - wind >> 3), -4, 16);
+  if (!rndn(14)) { a = rr(120, 240); for (k = -3; k <= 3; k++) { i = c + k - day * 24 - hour() & 31; air[i] = min(255, lo(air[i]) + a * (4 - abs(k)) / 4) | air[i] & 256; } }
+  for (i = 0; i < 32; i++) {
+    p = i + day * 24 + hour() & 31;
+    a = lo(air[i]); wet = air[i] >> 8;
+    if (p < SEA && p >= COAST) {
+      a -= rndn(6);
+      if (a > 130) wet = 1;
+    }
+    if (wet) { a -= rndn(30); if (a < 70) wet = 0; }
+    air[i] = max(0, a) | wet << 8;
+  }
+}
+func weather_now() {                                         // once a minute
+  var a = air_at(HOME);
+  cloud = ease(cloud, clamp((lo(a) - 80) * 2, 0, 255), 3);
+  rain = a & 256 ? 1 + (cloud > 90) + (cloud > 170) : 0;
+}
+func forecast() { return (air_at(HOME - 1) | air_at(HOME - 2) | air_at(HOME - 3)) & 256; }
+
+func time() {
+  while (1) {
+    minute++;
+    if (minute >= 1440) { minute = 0; day++; new_day(); }
+    if (!(minute % 60)) weather();
+    weather_now();
+    if (!warp || !(minute & 3)) sky();
+    body_clock();
+    wait(warp ? 1 : fast || INP_SW & 2 ? 4 : 30);
+  }
+}

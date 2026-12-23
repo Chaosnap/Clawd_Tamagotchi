@@ -1,0 +1,71 @@
+// Animations of 小克 as tables, played by clip().
+//   head: hat, thing in the hand (animation + 1)   gear: picture beside him, gaze   place of that picture
+//   then steps: P = ticks, pictures (1 gear, 2 hand), tilt, sway    Q = eyes, arms, stretch    0 = end
+include "world/hud.pin";
+
+inline HEAD(hat, item) = hat << 8 | item;
+inline GEAR(prop, gx, gy) = (gx & 3) << 10 | (gy & 3) << 8 | prop;
+inline XY(dx, n) = (dx & 255) << 8 | n & 255;
+inline P(t, pics, tilt, sway) = t << 10 | pics << 8 | (tilt & 15) << 4 | sway & 15;
+inline Q(eyes, l, r, bend) = eyes << 11 | l << 7 | r << 3 | bend & 7;
+
+func sx4(v) { return (v & 15 ^ 8) - 8; }
+func prop(i, a, dx, n) {               // thing number i of his activity, dx beside and n above his feet
+  sprite(E_PROP + i, a, p_x + (h_left ? -dx : dx), pxi(ENT[E_HERO].y) - n, LAYER_MAIN << 9 | h_map);
+  if (h_left) ENT[E_PROP + i].flags |= EF_FLIPX;
+}
+func clip(t, reps) {
+  var w = ldc(t), s, q;
+  if (hi(w) && !w_hat) on_hat = hi(w);
+  h_item = lo(w);
+  w = ldc(t + 1); q = ldc(t + 2);
+  if (lo(w)) prop(0, lo(w) - 1, sxt8(hi(q)), sxt8(q));
+  h_gx = (w >> 10 & 3 ^ 2) - 2; h_gy = (w >> 8 & 3 ^ 2) - 2;
+  while (reps > 0) {
+    s = t + 3;
+    while (1) {
+      w = ldc(s);
+      if (!w) break;
+      q = ldc(s + 1); s += 2;
+      h_eyes = q >>> 11; arms(q >> 7 & 15, q >> 3 & 15); h_bend = (q & 7 ^ 4) - 4;
+      h_iframe = w >> 9 & 1; if (ENT[E_PROP].flags) frame(E_PROP, w >> 8 & 1);
+      h_tilt = sx4(w >> 4); h_sway = sx4(w);
+      wait(w >>> 10);
+    }
+    reps--;
+  }
+}
+func done_with() { hide(E_PROP, 8); calm(P_HAND); calm(P_HERO); LIGHT[0].ctl = 0; relax(); }
+
+table CL_TYPE = { 0, GEAR(A_KEYBOARD + 1, 0, 1), XY(0, 0), P(3, 0, 0, 0), Q(EYE_OPEN, ARM_TAP, ARM_LOW, 0), P(3, 1, 0, 0), Q(EYE_OPEN, ARM_LOW, ARM_TAP, 0), P(2, 0, 0, 0), Q(EYE_OPEN, ARM_TAP, ARM_TAP, 0), P(4, 1, 0, 0), Q(EYE_OPEN, ARM_LOW, ARM_TAP, -1), 0 };
+table CL_THINK = { 0, 0, 0, P(20, 0, 1, 0), Q(EYE_BORED, ARM_OUT, ARM_CHIN, 0), P(20, 0, -1, 0), Q(EYE_OPEN, ARM_OUT, ARM_CHIN, 0), 0 };
+table CL_READ = { 0, GEAR(A_BOOK + 1, 0, -1), XY(0, 0), P(50, 0, 0, 0), Q(EYE_OPEN, ARM_HOLD, ARM_HOLD, 0), P(4, 0, 0, 0), Q(EYE_BLINK, ARM_HOLD, ARM_HOLD, 0), P(40, 0, 1, 0), Q(EYE_OPEN, ARM_HOLD, ARM_HOLD, 0), P(8, 1, 0, 0), Q(EYE_OPEN, ARM_HOLD, ARM_LOW, 0), 0 };
+table CL_DRINK = { HEAD(0, A_MUG + 1), 0, 0, P(16, 0, 0, 0), Q(EYE_OPEN, ARM_OUT, ARM_OUT, 0), P(14, 2, -2, 0), Q(EYE_BLINK, ARM_OUT, ARM_MOUTH, 0), P(10, 0, 0, 0), Q(EYE_HAPPY, ARM_OUT, ARM_OUT, 0), 0 };
+table CL_BITE = { 0, 0, 0, P(7, 0, 1, 0), Q(EYE_OPEN, ARM_MOUTH, ARM_MOUTH, 0), P(5, 0, 0, 0), Q(EYE_BLINK, ARM_MOUTH, ARM_MOUTH, -1), P(5, 0, 0, 0), Q(EYE_HAPPY, ARM_MOUTH, ARM_MOUTH, 0), P(5, 0, 0, 0), Q(EYE_HAPPY, ARM_MOUTH, ARM_MOUTH, -1), 0 };
+table CL_FRY = { HEAD(A_HAT_CHEF + 1, A_PAN + 1), 0, 0, P(10, 0, 0, 0), Q(EYE_OPEN, ARM_OUT, ARM_OUT, 0), P(5, 0, 1, 0), Q(EYE_OPEN, ARM_OUT, ARM_LOW, -1), P(6, 0, -1, 0), Q(EYE_WIDE, ARM_OUT, ARM_OUT, 1), P(12, 0, 0, 0), Q(EYE_OPEN, ARM_OUT, ARM_OUT, 0), 0 };
+table CL_STIR = { HEAD(A_HAT_CHEF + 1, A_SPOON + 1), 0, 0, P(6, 0, 0, 1), Q(EYE_OPEN, ARM_OUT, ARM_LONG, 0), P(6, 0, 0, 0), Q(EYE_OPEN, ARM_OUT, ARM_OUT, 0), 0 };
+table CL_SOLDER = { HEAD(0, A_IRON + 1), GEAR(0, 1, -1), 0, P(12, 0, 0, 0), Q(EYE_BORED, ARM_TAP, ARM_LOW, 0), P(8, 0, 1, 0), Q(EYE_BORED, ARM_TAP, ARM_LONGLOW, 0), P(5, 0, 1, 0), Q(EYE_WINK, ARM_TAP, ARM_LONGLOW, 0), 0 };
+table CL_HAMMER = { HEAD(0, A_HAMMER + 1), GEAR(0, 1, -1), 0, P(9, 0, -1, 0), Q(EYE_OPEN, ARM_OUT, ARM_UP, 1), P(5, 2, 2, 0), Q(EYE_EFFORT, ARM_OUT, ARM_LONGLOW, -1), 0 };
+table CL_WATER = { HEAD(0, A_CAN + 1), GEAR(0, 1, -1), 0, P(10, 0, 0, 0), Q(EYE_OPEN, ARM_OUT, ARM_OUT, 0), P(20, 2, 1, 0), Q(EYE_HAPPY, ARM_OUT, ARM_OUT, 0), 0 };
+table CL_DIG = { HEAD(0, A_PICK + 1), GEAR(0, 1, -1), 0, P(8, 0, -1, 0), Q(EYE_OPEN, ARM_OUT, ARM_UP, 1), P(4, 2, 2, 0), Q(EYE_EFFORT, ARM_OUT, ARM_LONGLOW, -2), P(5, 2, 1, 0), Q(EYE_EFFORT, ARM_OUT, ARM_LONGLOW, -1), 0 };
+table CL_PLAY = { 0, GEAR(A_PAD + 1, 0, -1), XY(0, 4), P(5, 0, 1, 0), Q(EYE_WIDE, ARM_HOLD, ARM_HOLD, 0), P(4, 0, -1, 0), Q(EYE_WIDE, ARM_HOLD, ARM_HOLD, -1), P(6, 0, 1, 1), Q(EYE_EFFORT, ARM_HOLD, ARM_HOLD, 0), P(8, 0, 0, 0), Q(EYE_OPEN, ARM_HOLD, ARM_HOLD, 0), 0 };
+table CL_STICK = { 0, GEAR(0, 0, 1), 0, P(5, 0, 1, 0), Q(EYE_WIDE, ARM_ELBOW, ARM_TAP, 0), P(4, 0, -1, 0), Q(EYE_WIDE, ARM_TAP, ARM_ELBOW, -1), P(7, 0, 0, 1), Q(EYE_EFFORT, ARM_ELBOW, ARM_TAP, 0), 0 };
+table CL_MUSIC = { 0, GEAR(A_UKULELE + 1, 0, 0), XY(2, 2), P(6, 0, 1, 1), Q(EYE_GROOVE, ARM_HOLD, ARM_LOW, 0), P(6, 0, 0, 0), Q(EYE_GROOVE, ARM_HOLD, ARM_ELBOW, -1), P(6, 0, -1, -1), Q(EYE_GROOVE, ARM_HOLD, ARM_LOW, 0), P(6, 0, 0, 0), Q(EYE_HAPPY, ARM_HOLD, ARM_ELBOW, -1), 0 };
+table CL_PAINT = { HEAD(A_HAT_BERET + 1, A_BRUSH + 1), GEAR(A_PALETTE + 1, 1, 0), XY(-15, 4), P(12, 0, 0, 0), Q(EYE_OPEN, ARM_OUT, ARM_OUT, 0), P(6, 0, 1, 0), Q(EYE_OPEN, ARM_OUT, ARM_LONG, 0), P(6, 0, 0, 0), Q(EYE_WINK, ARM_OUT, ARM_CORNER, 0), P(8, 0, 1, 1), Q(EYE_OPEN, ARM_OUT, ARM_LONG, 0), 0 };
+table CL_SWEEP = { HEAD(0, A_BROOM + 1), 0, 0, P(8, 0, 1, 1), Q(EYE_OPEN, ARM_HOLD, ARM_OUT, 0), P(8, 0, -1, 0), Q(EYE_OPEN, ARM_HOLD, ARM_LOW, 0), 0 };
+table CL_SEARCH = { HEAD(A_HAT_FEDORA + 1, 0), GEAR(A_LENS + 1, 0, 0), XY(6, 2), P(30, 0, 1, 1), Q(EYE_LENS, ARM_OUT, ARM_HOLD, 0), P(20, 0, 0, 0), Q(EYE_LENS, ARM_OUT, ARM_HOLD, -1), 0 };
+table CL_IDEA = { HEAD(0, A_BULB + 1), 0, 0, P(24, 0, 1, 0), Q(EYE_BORED, ARM_OUT, ARM_CHIN, 0), P(6, 2, -2, 0), Q(EYE_WIDE, ARM_OUT, ARM_UP, 2), P(40, 2, -2, 0), Q(EYE_HAPPY, ARM_OUT, ARM_UP, 0), 0 };
+table CL_WAVE = { 0, 0, 0, P(5, 0, -1, 0), Q(EYE_HAPPY, ARM_OUT, ARM_UP, 0), P(5, 0, -1, 0), Q(EYE_HAPPY, ARM_OUT, ARM_CORNER, 0), 0 };
+table CL_YAWN = { 0, 0, 0, P(10, 0, 0, 0), Q(EYE_NAP, ARM_SHOULDER, ARM_SHOULDER, 1), P(24, 0, -1, 0), Q(EYE_NAP, ARM_UP, ARM_UP, 2), P(12, 0, 0, 0), Q(EYE_BLINK, ARM_LOW, ARM_LOW, -1), 0 };
+table CL_DANCE = { 0, 0, 0, P(5, 0, 3, 2), Q(EYE_GROOVE, ARM_UP, ARM_LOW, 0), P(4, 0, 0, 0), Q(EYE_GROOVE, ARM_OUT, ARM_OUT, -2), P(5, 0, -3, -2), Q(EYE_GROOVE, ARM_LOW, ARM_UP, 0), P(4, 0, 0, 0), Q(EYE_HAPPY, ARM_OUT, ARM_OUT, -2), 0 };
+table CL_SNEEZE = { 0, 0, 0, P(16, 0, -1, 0), Q(EYE_BLINK, ARM_OUT, ARM_CHIN, 1), P(8, 0, -3, 0), Q(EYE_BLINK, ARM_OUT, ARM_CHIN, 2), P(5, 0, 4, 0), Q(EYE_CROSS, ARM_LOW, ARM_LOW, -3), P(20, 0, 0, 0), Q(EYE_OPEN, ARM_OUT, ARM_CHIN, 0), 0 };
+table CL_BUBBLES = { HEAD(0, A_BUBBLER + 1), 0, 0, P(20, 0, -1, 0), Q(EYE_OPEN, ARM_OUT, ARM_CORNER, 0), P(20, 0, 1, 0), Q(EYE_EFFORT, ARM_OUT, ARM_CHIN, 0), 0 };
+table CL_SING = { HEAD(0, A_MIKE + 1), 0, 0, P(7, 0, 1, 1), Q(EYE_GROOVE, ARM_SHOULDER, ARM_CHIN, 0), P(7, 0, -1, 0), Q(EYE_GROOVE, ARM_UP, ARM_CHIN, -1), 0 };
+table CL_LAUGH = { 0, 0, 0, P(3, 0, 0, 0), Q(EYE_HAPPY, ARM_SHOULDER, ARM_SHOULDER, 0), P(3, 0, 0, 0), Q(EYE_HAPPY, ARM_SHOULDER, ARM_SHOULDER, -1), 0 };
+table CL_SHY = { 0, 0, 0, P(30, 0, 2, 1), Q(EYE_SHY, ARM_CHEEK, ARM_CHEEK, 0), P(20, 0, -2, -1), Q(EYE_SHY, ARM_CHEEK, ARM_CHEEK, 0), 0 };
+table CL_STARE = { 0, GEAR(A_SCOPE + 1, 1, 1), XY(17, 0), P(50, 0, 0, 0), Q(EYE_WIDE, ARM_OUT, ARM_OUT, 0), P(30, 0, 1, 1), Q(EYE_STAR, ARM_OUT, ARM_OUT, 0), 0 };
+table CL_KITE = { 0, GEAR(A_KITE + 1, 1, 1), XY(17, 26), P(10, 0, -1, -1), Q(EYE_HAPPY, ARM_OUT, ARM_CORNER, 0), P(9, 0, 0, 0), Q(EYE_HAPPY, ARM_OUT, ARM_UP, 0), P(11, 0, -2, 0), Q(EYE_WIDE, ARM_OUT, ARM_CORNER, 1), 0 };
+table CL_CHEER = { 0, 0, 0, P(4, 0, 0, 0), Q(EYE_HAPPY, ARM_UP, ARM_UP, 2), P(4, 0, 0, 0), Q(EYE_HAPPY, ARM_SHOULDER, ARM_SHOULDER, -1), 0 };
+table CL_SAD = { 0, GEAR(0, 0, -1), 0, P(30, 0, 1, 0), Q(EYE_SAD, ARM_DOWN, ARM_DOWN, -2), P(20, 0, 0, 0), Q(EYE_CRY, ARM_DOWN, ARM_DOWN, -2), 0 };
+table CL_CAST = { HEAD(A_HAT_WIZARD + 1, A_STAFF + 1), GEAR(A_CIRCLE + 1, 0, 1), XY(0, -3), P(14, 0, -1, 0), Q(EYE_NAP, ARM_SHOULDER, ARM_SHOULDER, -1), P(10, 1, 0, 0), Q(EYE_MAGIC, ARM_CORNER, ARM_CORNER, 1), P(8, 0, 1, 0), Q(EYE_MAGIC, ARM_UP, ARM_UP, 2), 0 };
+table CL_JUGGLE = { 0, GEAR(0, 0, 1), 0, P(4, 0, 1, 0), Q(EYE_WIDE, ARM_SHOULDER, ARM_OUT, 0), P(4, 0, -1, 0), Q(EYE_WIDE, ARM_OUT, ARM_SHOULDER, 0), 0 };

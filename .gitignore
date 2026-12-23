@@ -1,0 +1,9 @@
+/build/
+/vivado/out/
+/.remote.env
+/.tmp/
+__pycache__/
+*.pyc
+.DS_Store
+*.jou
+*.log

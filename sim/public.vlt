@@ -1,0 +1,13 @@
+`verilator_config
+// what the simulator looks at to compare the terminal with the machine
+public_flat_rd -module "ram_sdp" -var "mem"
+public_flat_rd -module "ram_tdp" -var "mem"
+public_flat_rd -module "lutram" -var "mem"
+public_flat_rd -module "claw_core" -var "st"
+public_flat_rd -module "claw_core" -var "dram_q"
+public_flat_rd -module "claw_core" -var "slot"
+public_flat_rd -module "claw_core" -var "vld"
+public_flat_rd -module "claw_core" -var "f"
+public_flat_rd -module "clawd_core" -var "bus_rdata"
+public_flat_rd -module "clawd_core" -var "cpu_idle"
+public_flat_rd -module "clawd_core" -var "present"

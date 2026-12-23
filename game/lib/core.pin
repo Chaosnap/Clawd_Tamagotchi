@@ -1,0 +1,116 @@
+// Who owns what, and the small helpers that everything else uses.
+include "gen/regs.pin";
+include "gen/assets.pin";
+
+inline px(n) = n << 5;                 // pixels to entity units (1/32 px)
+inline pxi(n) = n >> 5;
+
+// ---- entity slots; every slot belongs to one thread
+enum { E_HERO, E_BACK, E_BODY, E_SUIT, E_EYES, E_FACE, E_HAT, E_ARML, E_ARMR, E_ITEM, E_EMOTE, E_NPC };       // neighbours 11..21
+const E_BUBBLE = 22, E_BOT = 23, E_SUN = 24, E_MOON = 25, E_CLOUD = 26, E_GUEST = 28, E_MARK = 31;            // clouds 26..27, visitors 28..30
+const E_PROP = 32, E_UI = 40, E_ICON = 44;                                                                    // things of his activities 32..39, panels 40..63
+// ---- threads
+enum { TH_MAIN, TH_HERO, TH_TIME, TH_STORY, TH_GAIA, TH_BOARD, TH_HUD, TH_VIEW, TH_NPC };                     // neighbours 8..18
+const TH_PUPPET = 19, TH_SPELL = 20, TH_BOT = 21, TH_GUEST = 22, TH_TOAST = 23, TH_ACTOR = 24;                // actors of a mini game 24..31
+// ---- particle emitters
+enum { P_RAIN, P_HERO, P_HAND, P_STEP, P_SCENE, P_SCENE2, P_NPC, P_MAGIC, P_GAME, P_GAME2, P_GAME3, P_STORY, P_UI };
+
+enum { MOSS, PAGU, PIP, OTTO, HOOT, BOLT, FERN, KERNEL, LUMI, NULL, ORACLE, NPCS, CLAWD = 15 };
+enum { SC_TITLE, SC_LIFE, SC_GAME };
+var scene, view = 15;                  // what is going on, which map is on the screen
+
+func rr(a, b) { return a + rndn(b - a + 1); }
+func clamp(v, a, b) { return min(max(v, a), b); }
+func ease(v, to, k) { var d = to - v >> k; if (!d && to > v) d = 1; return v + d; }                            // a step towards "to", always arrives
+
+// ---------------------------------------------------------------- sprites
+func anim(e, a) {                      // shows animation a from its first frame
+  var p = ANIM + a * 4, w = ldc(p + 2);
+  ENT[e].gfx = ldc(p);
+  ENT[e].shape = ldc(p + 1);
+  ENT[e].actl = lo(w);
+  ENT[e].attr = ENT[e].attr & 0xFE0F | hi(w) << 4;
+  ENT[e].pose = ldc(p + 3) & 0xF800;
+}
+func look(e, a) { if (ENT[e].gfx != ldc(ANIM + a * 4)) anim(e, a); }          // the same, but goes on if it is running already
+func frame(e, f) { ENT[e].actl = AM_HOLD << 5 | f << 8; }
+
+func at(e, x, y) { ENT[e].x = px(x); ENT[e].y = px(y); }
+func sprite(e, a, x, y, where) {       // where = map | LAYER << 9
+  ENT[e].attr = where;
+  anim(e, a);
+  at(e, x, y);
+  ENT[e].vx = 0; ENT[e].vy = 0;
+  ENT[e].flags = EF_ACTIVE;
+}
+func picture(e, g, pal) { ENT[e].gfx = g; ENT[e].attr = ENT[e].attr & 0xFE0F | pal << 4; }                    // one picture of a strip
+func item_pic(e, i) { picture(e, G_ITEM + i * R_ITEM, PAL_ITEM[i]); }
+func hud(e, a, x, y) { sprite(e, a, x, y, LAYER_HUD << 9); ENT[e].flags = EF_ACTIVE | EF_SCREEN; }
+func icon(e, i, x, y) { hud(e, A_ITEM, x, y); item_pic(e, i); }
+func box(e, x, y, w, h, c) {           // a rectangle on the screen, x and y are its top left corner
+  ENT[e].attr = LAYER_HUD << 9;
+  ENT[e].gfx = c;
+  ENT[e].shape = w << 8 | h;
+  at(e, x + (w >> 1), y + h);
+  ENT[e].flags = EF_ACTIVE | EF_RECT | EF_SCREEN;
+}
+func hide(e, n) { while (n > 0) { n--; ENT[e + n].flags = 0; } }
+func flip(e, left) { ENT[e].flags = left ? ENT[e].flags | EF_FLIPX : ENT[e].flags & ~EF_FLIPX; }
+
+// ---------------------------------------------------------------- particles
+// types: colours from old to new
+enum { PT_NONE, PT_RAIN, PT_SPLASH, PT_SNOW, PT_DUST, PT_STEAM, PT_SMOKE, PT_SPARK, PT_FIRE, PT_WATER, PT_MAGIC, PT_CONFETTI, PT_LEAF, PT_BUBBLE, PT_GLOW, PT_STONE };
+table PTYPES = {                       // dynamics, behaviour, colours
+  0, 0, 0, 0,
+  8 | 0x800 | 2 << 8, 1 | PT_SPLASH << 2 | 5 << 6, 0x5000 | C_AZURE << 6 | C_AZURE, C_PALE << 6 | C_AZURE,          // rain
+  24, 0, 0x1000 | C_PALE << 6 | C_AZURE, C_ICE << 6 | C_PALE,                                                        // splash
+  1 | 0x800 | 4 << 8 | 1 << 12, 3, 0x6000 | C_WHITE << 6 | C_PALE, C_WHITE << 6 | C_WHITE,                           // snow
+  0xFC | 1 << 12, 3 << 9 | 3 << 6, 0x2000 | C_SAND << 6 | C_TAN, C_CREAM << 6 | C_SAND,                              // dust
+  0xF6 | 0x800 | 5 << 8 | 1 << 12, 4 << 9 | 3 << 6, 0x3000 | C_FOG << 6 | C_SILVER, C_WHITE << 6 | C_FOG,            // steam
+  0xF8 | 0x800 | 4 << 8 | 1 << 12, 4 << 9 | 3 << 6, 0x3000 | C_STEEL << 6 | C_SLATE, C_SLATE << 6 | C_COAL,          // smoke
+  32, 2, 0x2000 | C_GLOW_R << 6 | C_WINE, C_WHITE << 6 | C_GLOW_Y,                                                   // spark
+  0xE8 | 2 << 12, 3 << 9 | 3 << 6, 0x1000 | C_GLOW_R << 6 | C_WINE, C_BUTTER << 6 | C_GLOW_Y,                        // fire
+  40, 1, 0x3000 | C_AZURE << 6 | C_BLUE, C_ICE << 6 | C_PALE,                                                        // water
+  0xFE | 1 << 12, 1 << 12 | 4 << 9 | 4 << 6, 0x3000 | C_LILAC << 6 | C_GRAPE, C_WHITE << 6 | C_GLOW_C,               // magic
+  6 | 2 << 12, 4 << 9 | 2 << 6, 0x3000 | C_GLOW_G << 6 | C_GLOW_R, C_GLOW_C << 6 | C_GLOW_Y,                         // confetti
+  2 | 0x800 | 4 << 8 | 2 << 12, 3 | 2 << 6, 0x5000 | C_CRAB_M << 6 | C_BARK, C_GOLD << 6 | C_CRAB,                   // leaf
+  0xF4 | 1 << 12, 4 << 9, 0x5000 | C_FOAM << 6 | C_FOAM, C_ICE << 6 | C_FOAM,                                        // bubble
+  0 | 2 << 12, 1 << 12 | 3 << 9, 0x4000 | C_GOLD << 6 | C_OCHRE, C_GLOW_Y << 6 | C_GLOW_Y,                           // glow
+  40, 2 | 3 << 6, 0x3000 | C_STEEL << 6 | C_SLATE, C_SILVER << 6 | C_STEEL,                                          // stone
+};
+// effects: size of the box, speed, spread, lifetime and type
+enum { FX_DUST, FX_STEAM, FX_SMOKE, FX_SPARK, FX_FIRE, FX_WATER, FX_MAGIC, FX_CONFETTI, FX_LEAF, FX_BUBBLE, FX_GLOW, FX_STONE, FX_CRUMB, FX_FOUNTAIN };
+inline V2(vx, vy) = vy << 8 | vx & 255;
+table FXS = {
+  0x0208, V2(0, -3), 0x034, 10 | PT_DUST << 8,      0x0103, V2(0, -6), 0x322, 24 | PT_STEAM << 8,       0x0203, V2(0, -8), 0x422, 30 | PT_SMOKE << 8,
+  0x0202, V2(0, -18), 0x355, 12 | PT_SPARK << 8,    0x0206, V2(0, -8), 0x233, 10 | PT_FIRE << 8,        0x0104, V2(0, 4), 0x323, 18 | PT_WATER << 8,
+  0x0C10, V2(0, -4), 0x444, 24 | PT_MAGIC << 8,     0x0204, V2(0, -30), 0x456, 50 | PT_CONFETTI << 8,   0x0820, V2(6, 6), 0x534, 90 | PT_LEAF << 8,
+  0x0410, V2(0, -6), 0x323, 50 | PT_BUBBLE << 8,    0x0818, V2(0, -1), 0x522, 40 | PT_GLOW << 8,        0x0406, V2(0, -20), 0x355, 20 | PT_STONE << 8,
+  0x0103, V2(0, -6), 0x244, 10 | PT_DUST << 8,      0x0202, V2(0, -34), 0x434, 34 | PT_WATER << 8,
+};
+func emit(p, fx, x, y, rate, n) {      // effect fx around (x, y): rate per tick in 1/256, plus n at once
+  var t = FXS + fx * 4, s = ldc(t);
+  EMIT[p].x = x - (lo(s) >> 1); EMIT[p].y = y - (hi(s) >> 1);
+  EMIT[p].size = s; EMIT[p].vel = ldc(t + 1); EMIT[p].spread = ldc(t + 2); EMIT[p].life = ldc(t + 3);
+  EMIT[p].rate = rate; EMIT[p].ctl = n << 8 | 1;
+}
+inline burst(p, fx, x, y, n) = emit(p, fx, x, y, 0, n);
+func calm(p) { EMIT[p].ctl = 0; }
+
+// ---------------------------------------------------------------- maps
+func cell(m, tx, ty) { return MAPTAB[m].base + ty * lo(MAPTAB[m].dim) + tx; }                                 // index into WORLD
+func stamp(m, tx, ty, t, w, h, tw) {   // w x h tiles of a tile set that is tw tiles wide
+  var i, j, c = cell(m, tx, ty);
+  for (j = 0; j < h; j++) { for (i = 0; i < w; i++) WORLD[c + i] = t ? t + j * tw + i : 0; c += lo(MAPTAB[m].dim); }
+}
+func start_up() {                      // memories that keep their contents when the reset button is pressed
+  var i;
+  for (i = 0; i < 1024; i++) poke(0x1000 + i, 0);
+  for (i = 0; i < 128; i++) poke(0x1800 + i, 0);
+  for (i = 0; i < 48; i++) poke(0x19A0 + i, 0);
+  for (i = 0; i < 64; i++) poke(0x1880 + i, ldc(PTYPES + i));
+  for (i = 0; i < 16; i++) { MAPTAB[i].base = ldc(MAPS + i * 8); MAPTAB[i].dim = ldc(MAPS + i * 8 + 1); }
+  PCMD = 1; LCLEAR = 8; CACMD = 3;
+  SYS_WATER_LO = T_WATER & 0x3FF; SYS_WATER_HI = (T_WATER & 0x3FF) + 7;
+  SYS_LADDER_LO = T_LADDER & 0x3FF; SYS_LADDER_HI = T_LADDER & 0x3FF;
+}

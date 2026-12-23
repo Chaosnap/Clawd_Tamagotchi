@@ -1,0 +1,79 @@
+// Text: styles, windows, printing with numbers and names in it, word wrap.
+include "lib/core.pin";
+
+// ---- text styles, background and foreground at full light
+inline INKS(b, f) = (LIT | b) << 8 | LIT | f;
+enum { ST_HUD, ST_DIM, ST_GOOD, ST_BAD, ST_TEXT, ST_NAME, ST_SOFT, ST_KEY, ST_SEL, ST_SEL2, ST_NOTE, ST_GOLD, ST_BAR, ST_BAR2, ST_CODE, ST_TITLE };
+table STYLES = {
+  INKS(C_UMBER, C_CREAM), INKS(C_UMBER, C_TAN), INKS(C_UMBER, C_LEAF), INKS(C_UMBER, C_ROSE),              // strip at the bottom
+  INKS(C_PAPER, C_UMBER), INKS(C_CRAB, C_PAPER), INKS(C_PAPER, C_OAK), INKS(C_PAPER, C_RED),               // paper: text, name plate, soft, strong
+  INKS(C_BUTTER, C_UMBER), INKS(C_BUTTER, C_OAK), INKS(C_NIGHT, C_CREAM), INKS(C_NIGHT, C_GOLD),           // chosen line, notes
+  INKS(C_BARK, C_CRAB_L), INKS(C_BARK, C_GOLD), INKS(C_COAL, C_GLOW_G), INKS(C_INK, C_PAPER),              // bars, code, over the picture
+};
+// ---- text windows, higher ones on top, and where their cells live
+enum { W_HUD, W_HINT, W_PAGE, W_BOX, W_NOTE, W_EXTRA };
+const TX_HUD = 0, TX_BOX = 320, TX_NOTE = 1720, TX_HINT = 1840, TX_EXTRA = 1888;
+
+func window(i, x, y, w, h, base) { WIN[i].x = x; WIN[i].y = y; WIN[i].w = w; WIN[i].h = h; WIN[i].base = base; WIN[i].ctl = 1; }
+func shut(i) { WIN[i].ctl = 0; }
+func fill(c, n, v) { while (n > 0) { n--; TEXT[c + n] = v; } }
+
+table ITEMS = {
+  T("berry", "浆果"), T("mushroom", "蘑菇"), T("carrot", "胡萝卜"), T("pumpkin", "南瓜"), T("wheat", "小麦"), T("egg", "鸡蛋"), T("honey", "蜂蜜"), T("small fish", "小鱼"),
+  T("big fish", "大鱼"), T("goldfish", "金鱼"), T("pancakes", "松饼"), T("soup", "蘑菇汤"), T("stew", "炖菜"), T("sushi", "寿司"), T("pumpkin pie", "南瓜派"), T("coffee", "咖啡"),
+  T("wood", "木头"), T("stone", "石头"), T("copper", "铜"), T("silicon", "硅"), T("quartz", "石英"), T("gold", "金子"), T("crystal", "水晶"), T("wire", "导线"),
+  T("chip", "芯片"), T("battery", "电池"), T("LED", "发光二极管"), T("carrot seeds", "胡萝卜种子"), T("wheat seeds", "小麦种子"), T("pumpkin seeds", "南瓜种子"), T("berry seeds", "浆果种子"), T("shell", "贝壳"),
+  T("letter", "信"), T("shard", "碎片"), T("old boot", "旧靴子"), T("feather", "羽毛"), T("potion", "药水"), T("fragment", "信标残片"), T("beacon", "信标"), T("crown", "皇冠"),
+};
+
+func sbyte(p) { var w = ldc(p >>> 1); return p & 1 ? hi(w) : lo(w); }          // byte p of the string memory
+func num(c, n, st) {                   // unsigned decimal number, st is shifted already
+  var d = 10000, on = 0, q;
+  while (d) {
+    q = n / d; n = n % d;
+    if (q || on || d == 1) { TEXT[c] = st | '0' + q; c++; on = 1; }
+    d = d / 10;
+  }
+  return c;
+}
+func two(c, n, st) { st <<= 12; TEXT[c] = st | '0' + n / 10; TEXT[c + 1] = st | '0' + n % 10; return c + 2; }
+func word_len(p) {                     // columns until the next place where a line may break
+  var n = 0, b = sbyte(p);
+  while (b > 32 && b != '%' && b != '@') { n++; p++; b = sbyte(p); }
+  return n;
+}
+
+var hurry;                             // the reader has pressed A: no more waiting for single letters
+// Writes string s from cell c on in style st. '%' prints the number n, '@' the name of thing n.
+// w: 0 = one line, else lines of w cells with word wrap, letter by letter. Returns the next cell.
+func flow(c, s, st, n, w) {
+  var p = s << 1, back = 0, b, col = 0, beat = 0;
+  st <<= 12;
+  while (1) {
+    b = sbyte(p); p++;
+    if (!b) { if (!back) return c; p = back; back = 0; }
+    else if (b == '%') { b = c; c = num(c, n, st); col += c - b; }
+    else if (b == '@') { back = p; p = ITEMS[n] << 1; }
+    else if (b == 10) { c += w - col; col = 0; }
+    else if (b >= 16 && b < 32) st = b << 12;
+    else {
+      if (w && (b < 8 && col + 2 > w || b == 32 && col + 1 + word_len(p) > w)) { c += w - col; col = 0; }
+      if (b < 8) { TEXT[c] = st | b << 8 | sbyte(p); TEXT[c + 1] = st | 0xFFF; p++; c += 2; col += 2; }
+      else if (b != 32 || col || !w) { TEXT[c] = st | b; c++; col++; }
+      if (w && !hurry) { beat++; if (b < 8 || beat & 1) wait(1); }
+    }
+  }
+}
+func fmt(c, s, st, n) { return flow(c, s, st, n, 0); }
+inline puts(c, s, st) = flow(c, s, st, 0, 0);
+func width(s, n) {                     // columns that a string takes
+  var p = s << 1, back = 0, b, w = 0;
+  while (1) {
+    b = sbyte(p); p++;
+    if (!b) { if (!back) return w; p = back; back = 0; }
+    else if (b == '@') { back = p; p = ITEMS[n] << 1; }
+    else if (b == '%') w += 1 + (n >= 10) + (n >= 100) + (n >= 1000) + (n >= 10000);
+    else if (b < 8) { p++; w += 2; }
+    else if (b >= 32) w++;
+  }
+}
