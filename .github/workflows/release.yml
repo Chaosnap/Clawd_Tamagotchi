@@ -1,0 +1,21 @@
+# A tag like v1.0.0 makes a release: both ready-made bitstreams with their checksums, and the text of release/NOTES.md.
+#   git tag -a v1.0.0 -m "CLAWD.OS 1.0.0" && git push origin v1.0.0
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compare the bitstreams with their checksums
+        run: cd release && sha256sum --check --strict SHA256SUMS
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release/clawd_os_zh.bit release/clawd_os_en.bit release/SHA256SUMS \
+            --verify-tag --title "CLAWD.OS ${GITHUB_REF_NAME#v}" --notes-file release/NOTES.md

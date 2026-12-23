@@ -38,6 +38,7 @@ python3 tools/play.py --window                             # finds the port, ope
 
 Arrows walk, space does what the lower right corner says, Tab opens the menu, C casts spells, Ctrl-Q leaves. After 40 seconds without a key he lives on by himself.
 Starting without a computer, writing the flash, backups and trouble shooting: [guide](docs/GUIDE.zh.md) (Chinese).
+Both bitstreams are in [`release/`](release) and on the [releases page](https://github.com/Chaosnap/Clawd_Tamagotchi/releases).
 
 For a film of it, `python3 tools/present.py --window` walks him through the world and plays the mini games by itself while you record the screen. It only presses keys and writes the two lines below the picture, everything else comes from the board.
 
@@ -111,7 +112,8 @@ Clock, number of particles and creatures and the size of the memories are option
 
 * Every module has a self-checking testbench; most compare each value with a reference model in Python. The compiler is tested against an instruction-set simulator, and that against the RTL.
 * Bots play all mini games, the story up to its ending, the menus and the saved games on the simulated chip. The simulator decodes the byte stream like a terminal and compares every cell with the chip's own picture.
-* **Not yet: the real board and a real terminal.** If something behaves differently there, please open an issue.
+* Known: with time running eight times as fast (SW1) and nobody there for long, he can run out of food. It makes him unhappy, nothing worse.
+* **All of this happens in simulation.** A real board and a real terminal have not been tested systematically yet. If something behaves differently there, please open an issue.
 
 ## Where things are
 

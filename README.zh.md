@@ -41,6 +41,7 @@ python3 tools/play.py --window                             # 自动找串口，�
 
 方向键走路，空格做右下角写着的事，Tab 打开菜单，C 施法，Ctrl-Q 离开。40 秒不碰键盘，他就自己过日子。
 不开电脑怎么玩、怎样写进 Flash、怎样备份、出问题怎么办：看[指南](docs/GUIDE.zh.md)。
+两版比特流都在 [`release/`](release) 里，也在 [Releases 页面](https://github.com/Chaosnap/Clawd_Tamagotchi/releases)上。
 
 想录一段演示：`python3 tools/present.py --window` 会自己带小克走遍各处、玩小游戏，你只管录屏。它只按键和写画面下方的两行字幕，其余全部来自板子。
 
@@ -114,7 +115,8 @@ vivado -mode batch -source vivado/build.tcl -tclargs tag=mine                   
 
 * 每个模块都有自检测试台，多数与 Python 参考模型逐值比较。编译器对照指令集模拟器测试，指令集模拟器再对照 RTL。
 * 机器人在仿真的芯片上玩通了所有小游戏、一直到结局的剧情、菜单和存档。仿真器像终端一样解码字节流，并与芯片内部的画面逐格比较。
-* **还没有：真实的开发板和真实的终端。** 如果在那里表现不一样，欢迎提 issue。
+* 已知：时间调成八倍（SW1）又很久没人管时，他可能把自己饿到 0。他只会不开心，不会死。
+* **以上都在仿真里进行。** 真实的开发板和终端还没有系统地测过；如果在那里表现不一样，欢迎提 issue。
 
 ## 目录
 
